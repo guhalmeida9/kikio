@@ -1,7 +1,6 @@
-// Kikio - intermediário gratuito para a football-data.org.
+// Kikio - intermediário gratuito para a football-data.org (só Brasileirão Série A).
 // A chave fica no segredo FOOTBALL_DATA_KEY (nunca no app nem no GitHub).
-const COMPETITIONS = ['WC','CL','BL1','DED','BSA','PD','FL1','ELC','PPL','EC','SA','PL'];
-const API = 'https://api.football-data.org/v4';
+const API = 'https://api.football-data.org/v4/competitions/BSA';
 
 const json = (obj, status = 200) =>
   new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json' } });
@@ -17,9 +16,7 @@ export default {
       target = `${API}/matches?dateFrom=${d}&dateTo=${d}`;
       ttl = 60;
     } else if (url.pathname === '/api/standings') {
-      const c = url.searchParams.get('competition') || '';
-      if (!COMPETITIONS.includes(c)) return json({ error: 'competição inválida' }, 400);
-      target = `${API}/competitions/${c}/standings`;
+      target = `${API}/standings`;
       ttl = 600;
     } else {
       return json({ error: 'rota não permitida' }, 404);
