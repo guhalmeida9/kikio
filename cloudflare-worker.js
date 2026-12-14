@@ -1,17 +1,65 @@
-// Kikio - intermediário gratuito para a football-data.org (só Brasileirão Série A).
-// A chave fica no segredo FOOTBALL_DATA_KEY (nunca no app nem no GitHub).
+// Kikio - intermediário gratuito (só Brasileirão Série A + notícias por RSS).
+// A chave da football-data.org fica no segredo FOOTBALL_DATA_KEY.
 const ROOT = 'https://api.football-data.org/v4';
 const COMP = `${ROOT}/competitions/BSA`;
 const CORS = { 'Access-Control-Allow-Origin': 'https://guhalmeida9.github.io' };
 
-const json = (obj, status = 200) =>
+const FEEDS = {
+  trivela: { name: 'Trivela', url: 'https://trivela.com.br/feed/' },
+  uol: { name: 'UOL Esporte', url: 'https://rss.uol.com.br/feed/esporte.xml' },
+};
+
+const json = (obj, status = 200, extra = {}) =>
   new Response(JSON.stringify(obj), {
     status,
-    headers: { 'Content-Type': 'application/json', ...CORS },
+    headers: { 'Content-Type': 'application/json', ...CORS, ...extra },
   });
 
 const isId = (v) => /^\d{1,8}$/.test(v || '');
 
+// ---------- RSS: guarda só título, link e data (nunca o texto da matéria) ----------
+const decode = (s) =>
+  s
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .trim();
+
+const tag = (item, name) => {
+  const m = item.match(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`));
+  return m ? decode(m[1]) : '';
+};
+
+const PT_MONTHS = { Fev: 'Feb', Abr: 'Apr', Mai: 'May', Ago: 'Aug', Set: 'Sep', Out: 'Oct', Dez: 'Dec' };
+
+function parseDate(s) {
+  const t = s
+    .replace(/^[^,]*,\s*/, '')
+    .replace(/\b(Fev|Abr|Mai|Ago|Set|Out|Dez)\b/, (m) => PT_MONTHS[m]);
+  const ms = Date.parse(t);
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
+}
+
+function parseRss(xml) {
+  const items = [];
+  for (const m of xml.matchAll(/<item[\s>][\s\S]*?<\/item>/g)) {
+    const it = m[0];
+    const title = tag(it, 'title');
+    const link = tag(it, 'link');
+    if (!title || !/^https?:\/\//.test(link)) continue;
+    items.push({ title, link, date: parseDate(tag(it, 'pubDate')) });
+  }
+  items.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  return items.slice(0, 20);
+}
+
+// ---------- Rotas da football-data.org ----------
 function route(url) {
   const p = url.pathname;
   const q = url.searchParams;
@@ -45,13 +93,30 @@ function route(url) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    const cache = caches.default;
+    const key = new Request(url.toString(), { method: 'GET' });
+
+    if (url.pathname === '/api/news') {
+      const feed = FEEDS[url.searchParams.get('source') || ''];
+      if (!feed) return json({ error: 'fonte inválida' }, 400);
+      const hit = await cache.match(key);
+      if (hit) return hit;
+      const up = await fetch(feed.url, {
+        headers: { 'User-Agent': 'KikioApp/1.0 (app de fãs, sem fins lucrativos)' },
+      });
+      if (!up.ok) return json({ error: 'fonte indisponível' }, 502);
+      const res = json({ source: feed.name, items: parseRss(await up.text()) }, 200, {
+        'Cache-Control': 'public, max-age=600',
+      });
+      ctx.waitUntil(cache.put(key, res.clone()));
+      return res;
+    }
+
     const r = route(url);
     if (!r) return json({ error: 'rota não permitida' }, 404);
     if (r.error) return json({ error: r.error }, 400);
     if (!env.FOOTBALL_DATA_KEY) return json({ error: 'chave não configurada' }, 500);
 
-    const cache = caches.default;
-    const key = new Request(url.toString(), { method: 'GET' });
     const hit = await cache.match(key);
     if (hit) return hit;
 
