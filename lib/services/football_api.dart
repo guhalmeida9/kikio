@@ -10,23 +10,60 @@ const String competitionName = 'Brasileirão Série A';
 
 String _teamName(Map? t) => (t?['shortName'] ?? t?['name'] ?? '?').toString();
 
+String statusPt(String s) {
+  switch (s) {
+    case 'SCHEDULED':
+    case 'TIMED':
+      return 'Agendada';
+    case 'IN_PLAY':
+      return 'Em andamento';
+    case 'PAUSED':
+      return 'Intervalo';
+    case 'FINISHED':
+      return 'Encerrada';
+    case 'POSTPONED':
+      return 'Adiada';
+    case 'SUSPENDED':
+      return 'Suspensa';
+    case 'CANCELLED':
+      return 'Cancelada';
+    default:
+      return s;
+  }
+}
+
 class FootballMatch {
+  final int id, homeId, awayId;
   final String home, away, status;
   final DateTime time;
-  final int? homeGoals, awayGoals;
+  final int? homeGoals, awayGoals, halfHome, halfAway, matchday;
+  final String? venue;
+  final List<String> referees;
 
   FootballMatch({
+    required this.id,
+    required this.homeId,
+    required this.awayId,
     required this.home,
     required this.away,
     required this.status,
     required this.time,
     this.homeGoals,
     this.awayGoals,
+    this.halfHome,
+    this.halfAway,
+    this.matchday,
+    this.venue,
+    this.referees = const [],
   });
 
   factory FootballMatch.fromJson(Map<String, dynamic> j) {
     final ft = (j['score']?['fullTime'] as Map?) ?? {};
+    final ht = (j['score']?['halfTime'] as Map?) ?? {};
     return FootballMatch(
+      id: (j['id'] ?? 0) as int,
+      homeId: (j['homeTeam']?['id'] ?? 0) as int,
+      awayId: (j['awayTeam']?['id'] ?? 0) as int,
       home: _teamName(j['homeTeam'] as Map?),
       away: _teamName(j['awayTeam'] as Map?),
       status: (j['status'] ?? '').toString(),
@@ -34,22 +71,117 @@ class FootballMatch {
           DateTime.now(),
       homeGoals: ft['home'] as int?,
       awayGoals: ft['away'] as int?,
+      halfHome: ht['home'] as int?,
+      halfAway: ht['away'] as int?,
+      matchday: j['matchday'] as int?,
+      venue: j['venue']?.toString(),
+      referees: (j['referees'] as List? ?? [])
+          .whereType<Map>()
+          .map((r) => (r['name'] ?? '').toString())
+          .where((n) => n.isNotEmpty)
+          .toList(),
     );
   }
 }
 
 class StandingRow {
-  final int position, played, goalDiff, points;
+  final int teamId, position, played, goalDiff, points;
   final String team;
 
-  StandingRow(this.position, this.team, this.played, this.goalDiff, this.points);
+  StandingRow(this.teamId, this.position, this.team, this.played, this.goalDiff, this.points);
 
   factory StandingRow.fromJson(Map<String, dynamic> j) => StandingRow(
+        (j['team']?['id'] ?? 0) as int,
         (j['position'] ?? 0) as int,
         _teamName(j['team'] as Map?),
         (j['playedGames'] ?? 0) as int,
         (j['goalDifference'] ?? 0) as int,
         (j['points'] ?? 0) as int,
+      );
+}
+
+class ScorerRow {
+  final String name, team;
+  final int teamId, played, goals;
+  final int? assists, penalties;
+
+  ScorerRow(this.name, this.team, this.teamId, this.played, this.goals,
+      this.assists, this.penalties);
+
+  factory ScorerRow.fromJson(Map<String, dynamic> j) => ScorerRow(
+        (j['player']?['name'] ?? '?').toString(),
+        _teamName(j['team'] as Map?),
+        (j['team']?['id'] ?? 0) as int,
+        (j['playedMatches'] ?? 0) as int,
+        (j['goals'] ?? 0) as int,
+        j['assists'] as int?,
+        j['penalties'] as int?,
+      );
+}
+
+class Player {
+  final String name, position, nationality, birth;
+  Player(this.name, this.position, this.nationality, this.birth);
+
+  factory Player.fromJson(Map<String, dynamic> j) => Player(
+        (j['name'] ?? '?').toString(),
+        (j['position'] ?? '').toString(),
+        (j['nationality'] ?? '').toString(),
+        (j['dateOfBirth'] ?? '').toString(),
+      );
+
+  String get group {
+    final p = position.toLowerCase();
+    if (p.contains('keeper') || p.contains('goleiro')) return 'Goleiros';
+    if (p.contains('midfield') || p.contains('meio')) return 'Meio-campistas';
+    if (p.contains('defen') || p.contains('back') || p.contains('defes')) {
+      return 'Defensores';
+    }
+    return 'Atacantes';
+  }
+
+  int? get age {
+    final d = DateTime.tryParse(birth);
+    if (d == null) return null;
+    final n = DateTime.now();
+    var a = n.year - d.year;
+    if (n.month < d.month || (n.month == d.month && n.day < d.day)) a--;
+    return a;
+  }
+
+  String get subtitle {
+    final parts = <String>[
+      if (nationality.isNotEmpty) nationality,
+      if (age != null) '$age anos',
+    ];
+    return parts.join(' • ');
+  }
+}
+
+class TeamInfo {
+  final String name;
+  final String? venue, colors, coach;
+  final int? founded;
+  final List<Player> squad;
+
+  TeamInfo({
+    required this.name,
+    this.venue,
+    this.colors,
+    this.coach,
+    this.founded,
+    required this.squad,
+  });
+
+  factory TeamInfo.fromJson(Map<String, dynamic> j) => TeamInfo(
+        name: (j['shortName'] ?? j['name'] ?? '').toString(),
+        venue: j['venue']?.toString(),
+        colors: j['clubColors']?.toString(),
+        coach: j['coach']?['name']?.toString(),
+        founded: j['founded'] as int?,
+        squad: (j['squad'] as List? ?? [])
+            .map((e) => Player.fromJson(e as Map<String, dynamic>))
+            .toList(),
       );
 }
 
@@ -67,20 +199,39 @@ class FootballApi {
   static String _date(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-  static Future<List<FootballMatch>> matches(DateTime day) async {
-    final j = await _get('/api/matches?date=${_date(day)}');
-    return (j['matches'] as List? ?? [])
-        .map((e) => FootballMatch.fromJson(e as Map<String, dynamic>))
-        .toList();
-  }
+  static List<FootballMatch> _matches(Map<String, dynamic> j) =>
+      (j['matches'] as List? ?? [])
+          .map((e) => FootballMatch.fromJson(e as Map<String, dynamic>))
+          .toList();
+
+  static Future<List<FootballMatch>> matches(DateTime day) async =>
+      _matches(await _get('/api/matches?date=${_date(day)}'));
 
   static Future<List<StandingRow>> standings() async {
-    final j = await _get('/api/standings?competition=$competitionCode');
+    final j = await _get('/api/standings');
     final all = (j['standings'] as List? ?? []).cast<Map<String, dynamic>>();
     if (all.isEmpty) return [];
     final total = all.firstWhere((s) => s['type'] == 'TOTAL', orElse: () => all.first);
     return (total['table'] as List? ?? [])
         .map((e) => StandingRow.fromJson(e as Map<String, dynamic>))
         .toList();
+  }
+
+  static Future<List<ScorerRow>> scorers() async {
+    final j = await _get('/api/scorers');
+    return (j['scorers'] as List? ?? [])
+        .map((e) => ScorerRow.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  static Future<TeamInfo> team(int id) async =>
+      TeamInfo.fromJson(await _get('/api/team?id=$id'));
+
+  static Future<List<FootballMatch>> teamMatches(int id) async =>
+      _matches(await _get('/api/team-matches?id=$id'));
+
+  static Future<FootballMatch> match(int id) async {
+    final j = await _get('/api/match?id=$id');
+    return FootballMatch.fromJson((j['match'] as Map<String, dynamic>?) ?? j);
   }
 }
