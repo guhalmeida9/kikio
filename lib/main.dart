@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'services/football_api.dart';
 import 'news_page.dart';
+import 'welcome_page.dart';
 
 const kBg = Color(0xFF09090F);
 const kCard = Color(0xFF171522);
@@ -52,8 +53,28 @@ class KikioApp extends StatelessWidget {
             indicatorColor: kPurple.withAlpha(80),
           ),
         ),
-        home: const Shell(),
+        home: const Root(),
       );
+}
+
+// Mostra a tela de boas-vindas e, depois, o app. Por enquanto "Começar" e
+// "Logar >" entram direto; na próxima etapa levam ao cadastro e ao login.
+class Root extends StatefulWidget {
+  const Root({super.key});
+
+  @override
+  State<Root> createState() => _RootState();
+}
+
+class _RootState extends State<Root> {
+  bool entered = false;
+
+  void _enter() => setState(() => entered = true);
+
+  @override
+  Widget build(BuildContext context) => entered
+      ? const Shell()
+      : WelcomePage(onStart: _enter, onLogin: _enter);
 }
 
 class Shell extends StatefulWidget {
