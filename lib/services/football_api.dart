@@ -185,6 +185,24 @@ class TeamInfo {
       );
 }
 
+class NewsItem {
+  final String title, link;
+  final DateTime? date;
+  NewsItem(this.title, this.link, this.date);
+
+  factory NewsItem.fromJson(Map<String, dynamic> j) => NewsItem(
+        (j['title'] ?? '').toString(),
+        (j['link'] ?? '').toString(),
+        DateTime.tryParse((j['date'] ?? '').toString())?.toLocal(),
+      );
+}
+
+class NewsFeed {
+  final String source;
+  final List<NewsItem> items;
+  NewsFeed(this.source, this.items);
+}
+
 class FootballApi {
   static bool get configured => _baseUrl.isNotEmpty;
 
@@ -229,6 +247,16 @@ class FootballApi {
 
   static Future<List<FootballMatch>> teamMatches(int id) async =>
       _matches(await _get('/api/team-matches?id=$id'));
+
+  static Future<NewsFeed> news(String source) async {
+    final j = await _get('/api/news?source=$source');
+    return NewsFeed(
+      (j['source'] ?? '').toString(),
+      (j['items'] as List? ?? [])
+          .map((e) => NewsItem.fromJson(e as Map<String, dynamic>))
+          .toList(),
+    );
+  }
 
   static Future<FootballMatch> match(int id) async {
     final j = await _get('/api/match?id=$id');
