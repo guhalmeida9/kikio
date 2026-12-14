@@ -4,31 +4,18 @@ import 'package:http/http.dart' as http;
 // URL do Cloudflare Worker, definida na compilação (--dart-define).
 const String _baseUrl = String.fromEnvironment('KIKIO_API_BASE_URL');
 
-// As 12 competições do plano gratuito da football-data.org.
-const Map<String, String> competitions = {
-  'BSA': 'Brasileirão Série A',
-  'PL': 'Premier League',
-  'PD': 'La Liga',
-  'SA': 'Serie A',
-  'BL1': 'Bundesliga',
-  'FL1': 'Ligue 1',
-  'CL': 'Champions League',
-  'PPL': 'Primeira Liga',
-  'DED': 'Eredivisie',
-  'ELC': 'Championship',
-  'EC': 'Eurocopa',
-  'WC': 'Copa do Mundo',
-};
+// Por enquanto o Kikio cobre só o Brasileirão Série A.
+const String competitionCode = 'BSA';
+const String competitionName = 'Brasileirão Série A';
 
 String _teamName(Map? t) => (t?['shortName'] ?? t?['name'] ?? '?').toString();
 
 class FootballMatch {
-  final String competition, home, away, status;
+  final String home, away, status;
   final DateTime time;
   final int? homeGoals, awayGoals;
 
   FootballMatch({
-    required this.competition,
     required this.home,
     required this.away,
     required this.status,
@@ -40,7 +27,6 @@ class FootballMatch {
   factory FootballMatch.fromJson(Map<String, dynamic> j) {
     final ft = (j['score']?['fullTime'] as Map?) ?? {};
     return FootballMatch(
-      competition: (j['competition']?['name'] ?? '').toString(),
       home: _teamName(j['homeTeam'] as Map?),
       away: _teamName(j['awayTeam'] as Map?),
       status: (j['status'] ?? '').toString(),
@@ -88,8 +74,8 @@ class FootballApi {
         .toList();
   }
 
-  static Future<List<StandingRow>> standings(String code) async {
-    final j = await _get('/api/standings?competition=$code');
+  static Future<List<StandingRow>> standings() async {
+    final j = await _get('/api/standings?competition=$competitionCode');
     final all = (j['standings'] as List? ?? []).cast<Map<String, dynamic>>();
     if (all.isEmpty) return [];
     final total = all.firstWhere((s) => s['type'] == 'TOTAL', orElse: () => all.first);
