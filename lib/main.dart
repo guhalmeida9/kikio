@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'services/football_api.dart';
+import 'news_page.dart';
 
 const kBg = Color(0xFF09090F);
 const kCard = Color(0xFF171522);
@@ -71,7 +72,7 @@ class _ShellState extends State<Shell> {
       const MatchesPage(selectable: false),
       const MatchesPage(selectable: true),
       const StandingsPage(),
-      const Center(child: Msg('Notícias ainda não foram desenvolvidas. Em breve.')),
+      const NewsPage(),
       const FavoritesPage(),
     ];
     return Scaffold(
