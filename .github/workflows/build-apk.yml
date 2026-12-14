@@ -13,6 +13,10 @@ jobs:
         with:
           channel: stable
       - run: flutter create . --platforms=android --project-name kikio
+      - name: Permitir internet no app
+        run: |
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' android/app/src/main/AndroidManifest.xml
+          grep -n INTERNET android/app/src/main/AndroidManifest.xml
       - run: flutter pub get
       - run: flutter build apk --release --dart-define=KIKIO_API_BASE_URL=${{ vars.KIKIO_API_BASE_URL }}
       - name: Assinar APK com a chave fixa
