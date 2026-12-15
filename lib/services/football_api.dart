@@ -67,6 +67,8 @@ class FootballMatch {
     this.awayCrest,
   });
 
+  bool get isLive => status == 'IN_PLAY' || status == 'PAUSED';
+
   factory FootballMatch.fromJson(Map<String, dynamic> j) {
     final ft = (j['score']?['fullTime'] as Map?) ?? {};
     final ht = (j['score']?['halfTime'] as Map?) ?? {};
@@ -96,23 +98,59 @@ class FootballMatch {
   }
 }
 
+class RateLimitException implements Exception {
+  const RateLimitException();
+}
+
 class StandingRow {
   final int teamId, position, played, goalDiff, points;
+  final int won, draw, lost, goalsFor, goalsAgainst;
   final String team;
   final String? crest;
+  // Últimos resultados, do mais recente ao mais antigo: 'W', 'D' ou 'L'
+  // (a API gratuita nem sempre envia).
+  final List<String> form;
 
-  StandingRow(this.teamId, this.position, this.team, this.played, this.goalDiff,
-      this.points, this.crest);
+  StandingRow({
+    required this.teamId,
+    required this.position,
+    required this.team,
+    required this.played,
+    required this.goalDiff,
+    required this.points,
+    required this.won,
+    required this.draw,
+    required this.lost,
+    required this.goalsFor,
+    required this.goalsAgainst,
+    this.crest,
+    this.form = const [],
+  });
 
-  factory StandingRow.fromJson(Map<String, dynamic> j) => StandingRow(
-        (j['team']?['id'] ?? 0) as int,
-        (j['position'] ?? 0) as int,
-        _teamName(j['team'] as Map?),
-        (j['playedGames'] ?? 0) as int,
-        (j['goalDifference'] ?? 0) as int,
-        (j['points'] ?? 0) as int,
-        j['team']?['crest']?.toString(),
-      );
+  factory StandingRow.fromJson(Map<String, dynamic> j) {
+    int n(String k) => (j[k] ?? 0) as int;
+    final form = (j['form'] ?? '')
+        .toString()
+        .split(',')
+        .map((s) => s.trim().toUpperCase())
+        .where((s) => s == 'W' || s == 'D' || s == 'L')
+        .toList();
+    return StandingRow(
+      teamId: (j['team']?['id'] ?? 0) as int,
+      position: n('position'),
+      team: _teamName(j['team'] as Map?),
+      played: n('playedGames'),
+      goalDiff: n('goalDifference'),
+      points: n('points'),
+      won: n('won'),
+      draw: n('draw'),
+      lost: n('lost'),
+      goalsFor: n('goalsFor'),
+      goalsAgainst: n('goalsAgainst'),
+      crest: j['team']?['crest']?.toString(),
+      form: form,
+    );
+  }
 }
 
 class ScorerRow {
@@ -231,12 +269,24 @@ class FootballApi {
     return '$_baseUrl/api/crest?url=${Uri.encodeComponent(url)}';
   }
 
-  static Future<Map<String, dynamic>> _get(String path) async {
+  // Guarda respostas por pouco tempo, para não repetir o mesmo pedido
+  // (a API gratuita aceita poucos pedidos por minuto).
+  static final Map<String, (DateTime, Map<String, dynamic>)> _cache = {};
+  static const Duration _cacheTtl = Duration(seconds: 30);
+
+  static Future<Map<String, dynamic>> _get(String path, {bool fresh = false}) async {
+    final hit = _cache[path];
+    if (!fresh && hit != null && DateTime.now().difference(hit.$1) < _cacheTtl) {
+      return hit.$2;
+    }
     final r = await http
         .get(Uri.parse('$_baseUrl$path'))
         .timeout(const Duration(seconds: 15));
+    if (r.statusCode == 429) throw const RateLimitException();
     if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
-    return jsonDecode(r.body) as Map<String, dynamic>;
+    final j = jsonDecode(r.body) as Map<String, dynamic>;
+    _cache[path] = (DateTime.now(), j);
+    return j;
   }
 
   static String _date(DateTime d) =>
@@ -247,19 +297,36 @@ class FootballApi {
           .map((e) => FootballMatch.fromJson(e as Map<String, dynamic>))
           .toList();
 
-  static Future<List<FootballMatch>> matches(DateTime day) async =>
-      _matches(await _get('/api/matches?date=${_date(day)}'));
+  // A API filtra a data em UTC. Um jogo às 21h30 em Brasília já é o dia
+  // seguinte em UTC, então busca os dois dias e filtra pelo horário local.
+  static Future<List<FootballMatch>> matches(DateTime day, {bool fresh = false}) async {
+    final next = DateTime(day.year, day.month, day.day + 1);
+    final both = await Future.wait([
+      _get('/api/matches?date=${_date(day)}', fresh: fresh),
+      _get('/api/matches?date=${_date(next)}', fresh: fresh),
+    ]);
+    final seen = <int>{};
+    final list = [..._matches(both[0]), ..._matches(both[1])]
+        .where((m) =>
+            m.time.year == day.year &&
+            m.time.month == day.month &&
+            m.time.day == day.day &&
+            seen.add(m.id))
+        .toList()
+      ..sort((a, b) => a.time.compareTo(b.time));
+    return list;
+  }
 
   static Future<int> currentMatchday() async {
     final j = await _get('/api/standings');
     return (j['season']?['currentMatchday'] ?? 1) as int;
   }
 
-  static Future<List<FootballMatch>> round(int n) async =>
-      _matches(await _get('/api/round?matchday=$n'));
+  static Future<List<FootballMatch>> round(int n, {bool fresh = false}) async =>
+      _matches(await _get('/api/round?matchday=$n', fresh: fresh));
 
-  static Future<List<StandingRow>> standings() async {
-    final j = await _get('/api/standings');
+  static Future<List<StandingRow>> standings({bool fresh = false}) async {
+    final j = await _get('/api/standings', fresh: fresh);
     final all = (j['standings'] as List? ?? []).cast<Map<String, dynamic>>();
     if (all.isEmpty) return [];
     final total = all.firstWhere((s) => s['type'] == 'TOTAL', orElse: () => all.first);

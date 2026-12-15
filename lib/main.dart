@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'services/football_api.dart';
@@ -162,10 +163,20 @@ class Msg extends StatelessWidget {
 }
 
 // Mostra carregando / erro / conteúdo. Nunca inventa dados.
+// Ao recarregar, mantém o conteúdo anterior na tela (sem piscar).
+// Com onRefresh, dá para puxar a lista para baixo para atualizar.
 class LoadView<T> extends StatelessWidget {
   final Future<T> future;
   final Widget Function(T) builder;
-  const LoadView({super.key, required this.future, required this.builder});
+  final Future<void> Function()? onRefresh;
+  const LoadView({super.key, required this.future, required this.builder, this.onRefresh});
+
+  Widget _scrollable(Widget child) => onRefresh == null
+      ? Center(child: child)
+      : RefreshIndicator(
+          onRefresh: onRefresh!,
+          child: ListView(children: [const SizedBox(height: 80), child]),
+        );
 
   @override
   Widget build(BuildContext context) {
@@ -177,17 +188,52 @@ class LoadView<T> extends StatelessWidget {
     return FutureBuilder<T>(
       future: future,
       builder: (c, s) {
+        if (s.hasData) {
+          final body = builder(s.data as T);
+          return onRefresh == null
+              ? body
+              : RefreshIndicator(onRefresh: onRefresh!, child: body);
+        }
         if (s.connectionState != ConnectionState.done) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (s.hasError) {
-          return const Center(child: Msg('Não foi possível carregar os dados agora. Tente novamente mais tarde.'));
+        if (s.error is RateLimitException) {
+          return _scrollable(const Msg(
+              'Muitos pedidos em pouco tempo. Aguarde um minuto e tente de novo.'));
         }
-        return builder(s.data as T);
+        return _scrollable(const Msg(
+            'Não foi possível carregar os dados agora. Tente novamente mais tarde.'));
       },
     );
   }
 }
+
+// Lista que sempre pode ser puxada para atualizar, mesmo vazia.
+Widget pullList(List<Widget> children, {EdgeInsets? padding}) => ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: padding,
+      children: children,
+    );
+
+// Selo vermelho "AO VIVO" / "INTERVALO".
+class LiveBadge extends StatelessWidget {
+  final String status;
+  const LiveBadge(this.status, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(bottom: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+        decoration: BoxDecoration(
+          color: Colors.redAccent,
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Text(status == 'PAUSED' ? 'INTERVALO' : 'AO VIVO',
+            style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.white)),
+      );
+}
+
+bool isFav(String team) => favorites.teams.contains(team);
 
 String _hm(DateTime t) =>
     '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
@@ -214,6 +260,7 @@ class _MatchesPageState extends State<MatchesPage> {
   DateTime day = DateTime.now();
   bool byRound = false;
   late Future<List<FootballMatch>> future;
+  Timer? _live;
 
   @override
   void initState() {
@@ -221,14 +268,38 @@ class _MatchesPageState extends State<MatchesPage> {
     _load();
   }
 
-  void _load() {
+  @override
+  void dispose() {
+    _live?.cancel();
+    super.dispose();
+  }
+
+  void _load({bool fresh = false}) {
     future = FootballApi.configured
-        ? FootballApi.matches(day)
+        ? FootballApi.matches(day, fresh: fresh)
         : Future.value(<FootballMatch>[]);
+    // Com jogo em andamento, atualiza sozinho a cada minuto.
+    future.then((list) {
+      if (!mounted) return;
+      final live = list.any((m) => m.isLive);
+      if (live && _live == null) {
+        _live = Timer.periodic(const Duration(seconds: 60), (_) {
+          if (mounted) setState(() => _load(fresh: true));
+        });
+      } else if (!live) {
+        _live?.cancel();
+        _live = null;
+      }
+    }).catchError((_) {});
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _load(fresh: true));
+    await future.catchError((_) => <FootballMatch>[]);
   }
 
   void _move(int n) => setState(() {
-        day = day.add(Duration(days: n));
+        day = DateTime(day.year, day.month, day.day + n);
         _load();
       });
 
@@ -273,20 +344,34 @@ class _MatchesPageState extends State<MatchesPage> {
           ),
         Expanded(
           child: LoadView<List<FootballMatch>>(
+            key: ValueKey(_dm(day)),
             future: future,
-            builder: (list) => list.isEmpty
-                ? (widget.selectable
-                    ? const Msg('Nenhuma partida do Brasileirão nesta data.')
-                    : const RoundView(selectable: false))
-                : ListView(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    children: list.map((m) => MatchTile(m)).toList(),
-                  ),
+            onRefresh: _refresh,
+            builder: (list) {
+              if (list.isEmpty) {
+                return widget.selectable
+                    ? pullList(const [Msg('Nenhuma partida do Brasileirão nesta data.')])
+                    : const RoundView(selectable: false);
+              }
+              return AnimatedBuilder(
+                animation: favorites,
+                builder: (c, _) => pullList(
+                  sortFavFirst(list).map((m) => MatchTile(m)).toList(),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+              );
+            },
           ),
         ),
       ],
     );
   }
+}
+
+// Jogos dos times favoritos primeiro, mantendo a ordem por horário.
+List<FootballMatch> sortFavFirst(List<FootballMatch> list) {
+  bool fav(FootballMatch m) => isFav(m.home) || isFav(m.away);
+  return [...list.where(fav), ...list.where((m) => !fav(m))];
 }
 
 class MatchTile extends StatelessWidget {
@@ -297,7 +382,12 @@ class MatchTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasScore = m.homeGoals != null && m.awayGoals != null;
+    final fav = isFav(m.home) || isFav(m.away);
     return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: fav ? const BorderSide(color: kPurple, width: 1.5) : BorderSide.none,
+      ),
       child: InkWell(
         onTap: () => Navigator.push(
             context, MaterialPageRoute(builder: (_) => MatchPage(m))),
@@ -313,11 +403,15 @@ class MatchTile extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (showDate)
+                    if (m.isLive) LiveBadge(m.status),
+                    if (showDate && !m.isLive)
                       Text(_dm(m.time), style: const TextStyle(fontSize: 10)),
                     Text(
                       hasScore ? '${m.homeGoals} - ${m.awayGoals}' : _hm(m.time),
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: m.isLive ? Colors.redAccent : null,
+                      ),
                     ),
                   ],
                 ),
@@ -367,6 +461,30 @@ class _RoundBody extends StatefulWidget {
 class _RoundBodyState extends State<_RoundBody> {
   late int round = widget.initial;
   late Future<List<FootballMatch>> future = FootballApi.round(round);
+  Timer? _live;
+
+  @override
+  void initState() {
+    super.initState();
+    // Se a rodada tiver jogo em andamento, atualiza a cada minuto.
+    _live = Timer.periodic(const Duration(seconds: 60), (_) async {
+      final list = await future.catchError((_) => <FootballMatch>[]);
+      if (mounted && list.any((m) => m.isLive)) {
+        setState(() => future = FootballApi.round(round, fresh: true));
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _live?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    setState(() => future = FootballApi.round(round, fresh: true));
+    await future.catchError((_) => <FootballMatch>[]);
+  }
 
   void _go(int n) {
     if (n < 1 || n > 38) return;
@@ -398,12 +516,17 @@ class _RoundBodyState extends State<_RoundBody> {
         ),
         Expanded(
           child: LoadView<List<FootballMatch>>(
+            key: ValueKey(round),
             future: future,
+            onRefresh: _refresh,
             builder: (list) => list.isEmpty
-                ? const Msg('Sem partidas nesta rodada.')
-                : ListView(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    children: list.map((m) => MatchTile(m, showDate: true)).toList(),
+                ? pullList(const [Msg('Sem partidas nesta rodada.')])
+                : AnimatedBuilder(
+                    animation: favorites,
+                    builder: (c, _) => pullList(
+                      list.map((m) => MatchTile(m, showDate: true)).toList(),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                    ),
                   ),
           ),
         ),
@@ -559,55 +682,138 @@ class _StandingsPageState extends State<StandingsPage> {
     );
   }
 
+  Future<void> _refresh() async {
+    setState(() => table = FootballApi.standings(fresh: true));
+    await table.catchError((_) => <StandingRow>[]);
+  }
+
+  // Faixas do Brasileirão: G6 (Libertadores), 7º-12º (Sul-Americana),
+  // 4 últimos (rebaixamento). As vagas exatas podem mudar com a Copa do Brasil.
+  static const _zLib = Color(0xFF3D8BFF);
+  static const _zSul = Color(0xFFFFA23D);
+  static const _zReb = Color(0xFFFF4D5E);
+
+  Color? _zone(int pos, int total) {
+    if (pos >= 1 && pos <= 6) return _zLib;
+    if (pos >= 7 && pos <= 12) return _zSul;
+    if (total >= 20 && pos > total - 4) return _zReb;
+    return null;
+  }
+
+  Widget _num(String t, {double w = 24, bool bold = false}) => SizedBox(
+        width: w,
+        child: Text(t,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, fontWeight: bold ? FontWeight.bold : null)),
+      );
+
+  Widget _formDot(String r) {
+    final c = r == 'W' ? const Color(0xFF3DDC84) : r == 'L' ? _zReb : Colors.grey;
+    return Container(
+      width: 8,
+      height: 8,
+      margin: const EdgeInsets.only(right: 3),
+      decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+    );
+  }
+
+  Widget _legend(Color c, String t) => Padding(
+        padding: const EdgeInsets.only(right: 12),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 10, height: 10, color: c),
+          const SizedBox(width: 4),
+          Text(t, style: const TextStyle(fontSize: 11)),
+        ]),
+      );
+
   Widget _table() => LoadView<List<StandingRow>>(
         future: table,
+        onRefresh: _refresh,
         builder: (rows) => rows.isEmpty
-            ? const Msg('Sem classificação disponível agora.')
+            ? pullList(const [Msg('Sem classificação disponível agora.')])
             : AnimatedBuilder(
                 animation: favorites,
-                builder: (c, _) => ListView(
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(16, 4, 16, 4),
-                      child: Row(children: [
-                        SizedBox(width: 28, child: Text('#')),
-                        SizedBox(width: 30),
-                        Expanded(child: Text('Time')),
-                        SizedBox(width: 32, child: Text('J')),
-                        SizedBox(width: 36, child: Text('SG')),
-                        SizedBox(width: 36, child: Text('Pts')),
-                        SizedBox(width: 48),
-                      ]),
-                    ),
-                    ...rows.map((r) {
-                      final fav = favorites.teams.contains(r.team);
-                      return InkWell(
+                builder: (c, _) => pullList([
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(10, 4, 0, 4),
+                    child: Row(children: [
+                      SizedBox(width: 26, child: Text('#')),
+                      SizedBox(width: 28),
+                      Expanded(child: Text('Time')),
+                      SizedBox(width: 24, child: Text('J', textAlign: TextAlign.center)),
+                      SizedBox(width: 24, child: Text('V', textAlign: TextAlign.center)),
+                      SizedBox(width: 24, child: Text('E', textAlign: TextAlign.center)),
+                      SizedBox(width: 24, child: Text('D', textAlign: TextAlign.center)),
+                      SizedBox(width: 32, child: Text('SG', textAlign: TextAlign.center)),
+                      SizedBox(width: 32, child: Text('Pts', textAlign: TextAlign.center)),
+                      SizedBox(width: 36),
+                    ]),
+                  ),
+                  ...rows.map((r) {
+                    final fav = isFav(r.team);
+                    final zone = _zone(r.position, rows.length);
+                    return Container(
+                      color: fav ? kPurple.withAlpha(40) : null,
+                      child: InkWell(
                         onTap: () => openTeam(context, r.teamId, r.team),
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 16),
+                        child: IntrinsicHeight(
                           child: Row(children: [
-                            SizedBox(width: 28, child: Text('${r.position}')),
+                            Container(width: 4, color: zone ?? Colors.transparent),
+                            const SizedBox(width: 6),
+                            SizedBox(width: 26, child: Text('${r.position}')),
                             Crest(url: r.crest, size: 22),
-                            const SizedBox(width: 8),
-                            Expanded(child: Text(r.team, overflow: TextOverflow.ellipsis)),
-                            SizedBox(width: 32, child: Text('${r.played}')),
-                            SizedBox(width: 36, child: Text('${r.goalDiff}')),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 6),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(r.team,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                            fontWeight: fav ? FontWeight.bold : null)),
+                                    Row(children: [
+                                      Text('${r.goalsFor}:${r.goalsAgainst}  ',
+                                          style: const TextStyle(
+                                              fontSize: 10, color: Colors.white54)),
+                                      ...r.form.take(5).toList().reversed.map(_formDot),
+                                    ]),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            _num('${r.played}'),
+                            _num('${r.won}'),
+                            _num('${r.draw}'),
+                            _num('${r.lost}'),
+                            _num('${r.goalDiff}', w: 32),
+                            _num('${r.points}', w: 32, bold: true),
                             SizedBox(
                               width: 36,
-                              child: Text('${r.points}',
-                                  style: const TextStyle(fontWeight: FontWeight.bold)),
-                            ),
-                            IconButton(
-                              icon: Icon(fav ? Icons.star : Icons.star_outline,
-                                  color: fav ? kPurple : null),
-                              onPressed: () => favorites.toggle(r.team),
+                              child: IconButton(
+                                padding: EdgeInsets.zero,
+                                iconSize: 20,
+                                icon: Icon(fav ? Icons.star : Icons.star_outline,
+                                    color: fav ? kPurple : null),
+                                onPressed: () => favorites.toggle(r.team),
+                              ),
                             ),
                           ]),
                         ),
-                      );
-                    }),
-                  ],
-                ),
+                      ),
+                    );
+                  }),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+                    child: Wrap(runSpacing: 6, children: [
+                      _legend(_zLib, 'Libertadores'),
+                      _legend(_zSul, 'Sul-Americana'),
+                      _legend(_zReb, 'Rebaixamento'),
+                    ]),
+                  ),
+                ]),
               ),
       );
 
