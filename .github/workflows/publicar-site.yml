@@ -7,6 +7,7 @@ on:
       - 'lib/**'
       - 'web/**'
       - 'pubspec.yaml'
+      - 'gerar_marca.py'
       - '.github/workflows/publicar-site.yml'
 permissions:
   contents: read
@@ -24,6 +25,13 @@ jobs:
         with:
           channel: stable
       - run: flutter create . --platforms=web --project-name kikio
+      - name: Aplicar nome e ícones do Kikio
+        run: |
+          pip install pillow
+          python gerar_marca.py
+          sed -i 's|<title>[^<]*</title>|<title>Kikio</title>|' web/index.html
+          sed -i 's|content="kikio"|content="Kikio"|g' web/index.html
+          sed -i 's|content="A new Flutter project."|content="O futebol em todos os detalhes."|' web/index.html
       - run: flutter pub get
       - run: flutter build web --release --base-href /kikio/ --dart-define=KIKIO_API_BASE_URL=${{ vars.KIKIO_API_BASE_URL }}
       - uses: actions/configure-pages@v5
