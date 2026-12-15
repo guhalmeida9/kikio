@@ -71,6 +71,11 @@ function route(url) {
     return { target: `${COMP}/matches?dateFrom=${d}&dateTo=${d}`, ttl: 60 };
   }
   if (p === '/api/standings') return { target: `${COMP}/standings`, ttl: 600 };
+  if (p === '/api/round') {
+    const n = Number(q.get('matchday'));
+    if (!Number.isInteger(n) || n < 1 || n > 38) return { error: 'rodada inválida' };
+    return { target: `${COMP}/matches?matchday=${n}`, ttl: 300 };
+  }
   if (p === '/api/scorers') return { target: `${COMP}/scorers?limit=20`, ttl: 600 };
   if (p === '/api/team') {
     if (!isId(id)) return { error: 'id inválido' };
