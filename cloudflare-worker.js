@@ -112,6 +112,33 @@ export default {
       return res;
     }
 
+    if (url.pathname === '/api/crest') {
+      let target;
+      try {
+        target = new URL(url.searchParams.get('url') || '');
+      } catch (e) {
+        return json({ error: 'url inválida' }, 400);
+      }
+      const okPath = /^\/[A-Za-z0-9_\-\/]+\.(png|jpg|jpeg|webp)$/.test(target.pathname);
+      if (target.protocol !== 'https:' || target.hostname !== 'crests.football-data.org' || !okPath) {
+        return json({ error: 'imagem não permitida' }, 400);
+      }
+      const hit = await cache.match(key);
+      if (hit) return hit;
+      const up = await fetch(target.toString());
+      if (!up.ok) return json({ error: 'imagem indisponível' }, 404);
+      const res = new Response(up.body, {
+        status: 200,
+        headers: {
+          'Content-Type': up.headers.get('Content-Type') || 'image/png',
+          'Cache-Control': 'public, max-age=604800',
+          ...CORS,
+        },
+      });
+      ctx.waitUntil(cache.put(key, res.clone()));
+      return res;
+    }
+
     const r = route(url);
     if (!r) return json({ error: 'rota não permitida' }, 404);
     if (r.error) return json({ error: r.error }, 400);
