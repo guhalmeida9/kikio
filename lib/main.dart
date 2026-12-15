@@ -4,6 +4,7 @@ import 'services/football_api.dart';
 import 'news_page.dart';
 import 'welcome_page.dart';
 import 'auth.dart';
+import 'crest.dart';
 
 const kBg = Color(0xFF09090F);
 const kCard = Color(0xFF171522);
@@ -286,6 +287,8 @@ class MatchTile extends StatelessWidget {
           child: Row(
             children: [
               Expanded(child: Text(m.home, textAlign: TextAlign.end)),
+              const SizedBox(width: 8),
+              Crest(url: m.homeCrest, size: 26),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Text(
@@ -293,6 +296,8 @@ class MatchTile extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
               ),
+              Crest(url: m.awayCrest, size: 26),
+              const SizedBox(width: 8),
               Expanded(child: Text(m.away)),
             ],
           ),
@@ -332,14 +337,21 @@ class _MatchPageState extends State<MatchPage> {
     );
   }
 
-  Widget _teamName(BuildContext context, String name, int id) => Expanded(
+  Widget _teamName(BuildContext context, String name, int id, String? crest) =>
+      Expanded(
         child: InkWell(
           onTap: () => openTeam(context, id, name),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(name,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            child: Column(
+              children: [
+                Crest(url: crest, size: 56),
+                const SizedBox(height: 6),
+                Text(name,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              ],
+            ),
           ),
         ),
       );
@@ -366,7 +378,7 @@ class _MatchPageState extends State<MatchPage> {
                   padding: const EdgeInsets.all(16),
                   child: Row(
                     children: [
-                      _teamName(context, m.home, m.homeId),
+                      _teamName(context, m.home, m.homeId, m.homeCrest),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: Text(
@@ -374,7 +386,7 @@ class _MatchPageState extends State<MatchPage> {
                           style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
                         ),
                       ),
-                      _teamName(context, m.away, m.awayId),
+                      _teamName(context, m.away, m.awayId, m.awayCrest),
                     ],
                   ),
                 ),
@@ -454,6 +466,7 @@ class _StandingsPageState extends State<StandingsPage> {
                       padding: EdgeInsets.fromLTRB(16, 4, 16, 4),
                       child: Row(children: [
                         SizedBox(width: 28, child: Text('#')),
+                        SizedBox(width: 30),
                         Expanded(child: Text('Time')),
                         SizedBox(width: 32, child: Text('J')),
                         SizedBox(width: 36, child: Text('SG')),
@@ -469,6 +482,8 @@ class _StandingsPageState extends State<StandingsPage> {
                           padding: const EdgeInsets.only(left: 16),
                           child: Row(children: [
                             SizedBox(width: 28, child: Text('${r.position}')),
+                            Crest(url: r.crest, size: 22),
+                            const SizedBox(width: 8),
                             Expanded(child: Text(r.team, overflow: TextOverflow.ellipsis)),
                             SizedBox(width: 32, child: Text('${r.played}')),
                             SizedBox(width: 36, child: Text('${r.goalDiff}')),
@@ -519,6 +534,8 @@ class _StandingsPageState extends State<StandingsPage> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Row(children: [
           SizedBox(width: 28, child: Text('${i + 1}')),
+          Crest(url: s.crest, size: 26),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -578,7 +595,12 @@ class _TeamPageState extends State<TeamPage> {
       if (list.isEmpty) return;
       out.add(_title(title));
       for (final p in list) {
-        out.add(ListTile(dense: true, title: Text(p.name), subtitle: Text(p.subtitle)));
+        out.add(ListTile(
+          dense: true,
+          leading: PlayerAvatar(name: p.name, size: 36),
+          title: Text(p.name),
+          subtitle: Text(p.subtitle),
+        ));
       }
     });
     return out;
@@ -613,6 +635,13 @@ class _TeamPageState extends State<TeamPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (t.crest != null)
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Crest(url: t.crest, size: 72),
+                        ),
+                      ),
                     if (t.venue != null) Text('Estádio: ${t.venue}'),
                     if (t.founded != null) Text('Fundação: ${t.founded}'),
                     if (t.colors != null) Text('Cores: ${t.colors}'),
