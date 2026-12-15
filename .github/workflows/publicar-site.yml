@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'lib/**'
+      - 'web/**'
       - 'pubspec.yaml'
       - '.github/workflows/publicar-site.yml'
 permissions:
