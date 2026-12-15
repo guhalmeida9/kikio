@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'services/football_api.dart';
@@ -45,6 +46,15 @@ class KikioApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         title: 'Kikio',
         debugShowCheckedModeBanner: false,
+        // No computador, deixa arrastar listas com o mouse (puxar para atualizar).
+        scrollBehavior: const MaterialScrollBehavior().copyWith(
+          dragDevices: {
+            PointerDeviceKind.touch,
+            PointerDeviceKind.mouse,
+            PointerDeviceKind.trackpad,
+            PointerDeviceKind.stylus,
+          },
+        ),
         theme: ThemeData(
           useMaterial3: true,
           brightness: Brightness.dark,
@@ -271,6 +281,7 @@ class _MatchesPageState extends State<MatchesPage> {
   @override
   void dispose() {
     _live?.cancel();
+    _wait?.cancel();
     super.dispose();
   }
 
@@ -298,10 +309,20 @@ class _MatchesPageState extends State<MatchesPage> {
     await future.catchError((_) => <FootballMatch>[]);
   }
 
-  void _move(int n) => setState(() {
-        day = DateTime(day.year, day.month, day.day + n);
-        _load();
-      });
+  // Troca a data na hora, mas só busca os jogos quando a pessoa para de
+  // clicar, para não gastar o limite de pedidos da API.
+  Timer? _wait;
+
+  void _move(int n) {
+    _wait?.cancel();
+    setState(() {
+      day = DateTime(day.year, day.month, day.day + n);
+      future = Completer<List<FootballMatch>>().future;
+    });
+    _wait = Timer(const Duration(milliseconds: 500), () {
+      if (mounted) setState(_load);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
