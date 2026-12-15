@@ -250,6 +250,14 @@ class FootballApi {
   static Future<List<FootballMatch>> matches(DateTime day) async =>
       _matches(await _get('/api/matches?date=${_date(day)}'));
 
+  static Future<int> currentMatchday() async {
+    final j = await _get('/api/standings');
+    return (j['season']?['currentMatchday'] ?? 1) as int;
+  }
+
+  static Future<List<FootballMatch>> round(int n) async =>
+      _matches(await _get('/api/round?matchday=$n'));
+
   static Future<List<StandingRow>> standings() async {
     final j = await _get('/api/standings');
     final all = (j['standings'] as List? ?? []).cast<Map<String, dynamic>>();
