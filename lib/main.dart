@@ -124,12 +124,7 @@ class _ShellState extends State<Shell> {
     return Scaffold(
       appBar: AppBar(
         actions: [
-          if (AuthService.available)
-            IconButton(
-              icon: const Icon(Icons.logout),
-              tooltip: 'Sair',
-              onPressed: AuthService.signOut,
-            ),
+          if (AuthService.available) const AccountMenu(),
         ],
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -217,6 +212,7 @@ class MatchesPage extends StatefulWidget {
 
 class _MatchesPageState extends State<MatchesPage> {
   DateTime day = DateTime.now();
+  bool byRound = false;
   late Future<List<FootballMatch>> future;
 
   @override
@@ -238,6 +234,26 @@ class _MatchesPageState extends State<MatchesPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.selectable) return _dayView();
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('Por data')),
+              ButtonSegment(value: true, label: Text('Por rodada')),
+            ],
+            selected: {byRound},
+            onSelectionChanged: (s) => setState(() => byRound = s.first),
+          ),
+        ),
+        Expanded(child: byRound ? const RoundView(selectable: true) : _dayView()),
+      ],
+    );
+  }
+
+  Widget _dayView() {
     return Column(
       children: [
         if (widget.selectable)
@@ -259,7 +275,9 @@ class _MatchesPageState extends State<MatchesPage> {
           child: LoadView<List<FootballMatch>>(
             future: future,
             builder: (list) => list.isEmpty
-                ? const Msg('Nenhuma partida do Brasileirão nesta data.')
+                ? (widget.selectable
+                    ? const Msg('Nenhuma partida do Brasileirão nesta data.')
+                    : const RoundView(selectable: false))
                 : ListView(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     children: list.map((m) => MatchTile(m)).toList(),
@@ -273,7 +291,8 @@ class _MatchesPageState extends State<MatchesPage> {
 
 class MatchTile extends StatelessWidget {
   final FootballMatch m;
-  const MatchTile(this.m, {super.key});
+  final bool showDate;
+  const MatchTile(this.m, {super.key, this.showDate = false});
 
   @override
   Widget build(BuildContext context) {
@@ -291,9 +310,16 @@ class MatchTile extends StatelessWidget {
               Crest(url: m.homeCrest, size: 26),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Text(
-                  hasScore ? '${m.homeGoals} - ${m.awayGoals}' : _hm(m.time),
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (showDate)
+                      Text(_dm(m.time), style: const TextStyle(fontSize: 10)),
+                    Text(
+                      hasScore ? '${m.homeGoals} - ${m.awayGoals}' : _hm(m.time),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ],
                 ),
               ),
               Crest(url: m.awayCrest, size: 26),
@@ -303,6 +329,85 @@ class MatchTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+// ------------------------------------------------------------- Rodadas
+
+// Mostra uma rodada do campeonato (começa na rodada atual, de 1 a 38).
+class RoundView extends StatefulWidget {
+  final bool selectable;
+  const RoundView({super.key, required this.selectable});
+
+  @override
+  State<RoundView> createState() => _RoundViewState();
+}
+
+class _RoundViewState extends State<RoundView> {
+  late final Future<int> start =
+      FootballApi.configured ? FootballApi.currentMatchday() : Future.value(1);
+
+  @override
+  Widget build(BuildContext context) => LoadView<int>(
+        future: start,
+        builder: (r) => _RoundBody(initial: r, selectable: widget.selectable),
+      );
+}
+
+class _RoundBody extends StatefulWidget {
+  final int initial;
+  final bool selectable;
+  const _RoundBody({required this.initial, required this.selectable});
+
+  @override
+  State<_RoundBody> createState() => _RoundBodyState();
+}
+
+class _RoundBodyState extends State<_RoundBody> {
+  late int round = widget.initial;
+  late Future<List<FootballMatch>> future = FootballApi.round(round);
+
+  void _go(int n) {
+    if (n < 1 || n > 38) return;
+    setState(() {
+      round = n;
+      future = FootballApi.round(n);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (widget.selectable)
+              IconButton(onPressed: () => _go(round - 1), icon: const Icon(Icons.chevron_left)),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Text(
+                widget.selectable ? 'Rodada $round' : 'Sem jogos hoje - Rodada $round',
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+            ),
+            if (widget.selectable)
+              IconButton(onPressed: () => _go(round + 1), icon: const Icon(Icons.chevron_right)),
+          ],
+        ),
+        Expanded(
+          child: LoadView<List<FootballMatch>>(
+            future: future,
+            builder: (list) => list.isEmpty
+                ? const Msg('Sem partidas nesta rodada.')
+                : ListView(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    children: list.map((m) => MatchTile(m, showDate: true)).toList(),
+                  ),
+          ),
+        ),
+      ],
     );
   }
 }

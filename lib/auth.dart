@@ -2,8 +2,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 const _purple = Color(0xFF9B6DFF);
+const _privacyUrl = 'https://guhalmeida9.github.io/kikio/privacidade.html';
 
 // Configuração pública do app web no Firebase (não é segredo).
 const _options = FirebaseOptions(
@@ -52,6 +54,33 @@ class AuthService {
 
   static Future<void> signOut() async {
     await FirebaseAuth.instance.signOut();
+  }
+
+  static String? get email => FirebaseAuth.instance.currentUser?.email;
+
+  static bool get usesPassword =>
+      FirebaseAuth.instance.currentUser?.providerData
+          .any((p) => p.providerId == 'password') ??
+      false;
+
+  static Future<void> openPrivacy() async {
+    try {
+      await launchUrl(Uri.parse(_privacyUrl), mode: LaunchMode.externalApplication);
+    } catch (_) {}
+  }
+
+  // Exclui a conta. Pede a confirmação de novo (senha ou Google) antes de apagar.
+  static Future<void> deleteAccount({String? password}) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    if (usesPassword) {
+      await user.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: user.email ?? '', password: password ?? ''),
+      );
+    } else {
+      await user.reauthenticateWithPopup(GoogleAuthProvider());
+    }
+    await user.delete();
   }
 
   // Mensagens em português. Texto vazio = não mostrar nada (ex.: fechou o popup).
@@ -249,6 +278,18 @@ class _AuthPageState extends State<AuthPage> {
                 ),
               ),
               const SizedBox(height: 16),
+              Center(
+                child: TextButton(
+                  onPressed: AuthService.openPrivacy,
+                  child: Text(
+                    signup
+                        ? 'Ao criar a conta você concorda com a Política de privacidade'
+                        : 'Política de privacidade',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -274,6 +315,79 @@ class _AuthPageState extends State<AuthPage> {
           ),
         ),
       ),
+    );
+  }
+}
+
+// Menu da conta (no topo do app): e-mail, privacidade, sair e excluir conta.
+class AccountMenu extends StatelessWidget {
+  const AccountMenu({super.key});
+
+  Future<void> _confirmDelete(BuildContext context) async {
+    final passCtrl = TextEditingController();
+    final needsPassword = AuthService.usesPassword;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Excluir minha conta?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+                'Sua conta e seu e-mail serão apagados e isso não pode ser desfeito. '
+                'Seus times favoritos continuam salvos só neste aparelho.'),
+            const SizedBox(height: 12),
+            if (needsPassword)
+              TextField(
+                controller: passCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Digite sua senha para confirmar',
+                  border: OutlineInputBorder(),
+                ),
+              )
+            else
+              const Text('Vamos pedir para você entrar com o Google de novo, para confirmar.'),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+          TextButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Excluir', style: TextStyle(color: Colors.redAccent)),
+          ),
+        ],
+      ),
+    );
+    final pw = passCtrl.text;
+    if (ok != true || !context.mounted) return;
+    try {
+      await AuthService.deleteAccount(password: pw);
+    } catch (e) {
+      final msg = AuthService.errorPt(e);
+      if (msg.isNotEmpty && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<String>(
+      icon: const Icon(Icons.account_circle_outlined),
+      tooltip: 'Conta',
+      onSelected: (v) {
+        if (v == 'privacy') AuthService.openPrivacy();
+        if (v == 'logout') AuthService.signOut();
+        if (v == 'delete') _confirmDelete(context);
+      },
+      itemBuilder: (c) => [
+        PopupMenuItem<String>(enabled: false, child: Text(AuthService.email ?? 'Conta')),
+        const PopupMenuItem<String>(value: 'privacy', child: Text('Política de privacidade')),
+        const PopupMenuItem<String>(value: 'logout', child: Text('Sair')),
+        const PopupMenuItem<String>(value: 'delete', child: Text('Excluir minha conta')),
+      ],
     );
   }
 }
