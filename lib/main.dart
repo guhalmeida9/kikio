@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'services/football_api.dart';
 import 'news_page.dart';
 import 'welcome_page.dart';
+import 'auth.dart';
 
 const kBg = Color(0xFF09090F);
 const kCard = Color(0xFF171522);
@@ -28,8 +29,9 @@ class Favorites extends ChangeNotifier {
 
 final favorites = Favorites();
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AuthService.init();
   favorites.load();
   runApp(const KikioApp());
 }
@@ -57,8 +59,8 @@ class KikioApp extends StatelessWidget {
       );
 }
 
-// Mostra a tela de boas-vindas e, depois, o app. Por enquanto "Começar" e
-// "Logar >" entram direto; na próxima etapa levam ao cadastro e ao login.
+// Sem login: boas-vindas. Com login (site): mostra o app. No Android o login
+// ainda não existe, então "Começar" e "Logar >" entram direto.
 class Root extends StatefulWidget {
   const Root({super.key});
 
@@ -71,10 +73,32 @@ class _RootState extends State<Root> {
 
   void _enter() => setState(() => entered = true);
 
+  void _open(BuildContext context, bool signup) => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => AuthPage(signup: signup)),
+      );
+
   @override
-  Widget build(BuildContext context) => entered
-      ? const Shell()
-      : WelcomePage(onStart: _enter, onLogin: _enter);
+  Widget build(BuildContext context) {
+    if (!AuthService.available) {
+      return entered
+          ? const Shell()
+          : WelcomePage(onStart: _enter, onLogin: _enter);
+    }
+    return StreamBuilder<bool>(
+      stream: AuthService.signedIn,
+      builder: (c, s) {
+        if (!s.hasData && !s.hasError) {
+          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        }
+        if (s.data == true) return const Shell();
+        return WelcomePage(
+          onStart: () => _open(c, true),
+          onLogin: () => _open(c, false),
+        );
+      },
+    );
+  }
 }
 
 class Shell extends StatefulWidget {
@@ -98,6 +122,14 @@ class _ShellState extends State<Shell> {
     ];
     return Scaffold(
       appBar: AppBar(
+        actions: [
+          if (AuthService.available)
+            IconButton(
+              icon: const Icon(Icons.logout),
+              tooltip: 'Sair',
+              onPressed: AuthService.signOut,
+            ),
+        ],
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
