@@ -32,6 +32,13 @@ String statusPt(String s) {
   }
 }
 
+String initialsOf(String name) {
+  final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty) return '?';
+  if (parts.length == 1) return parts.first[0].toUpperCase();
+  return (parts.first[0] + parts.last[0]).toUpperCase();
+}
+
 class FootballMatch {
   final int id, homeId, awayId;
   final String home, away, status;
@@ -39,6 +46,7 @@ class FootballMatch {
   final int? homeGoals, awayGoals, halfHome, halfAway, matchday;
   final String? venue;
   final List<String> referees;
+  final String? homeCrest, awayCrest;
 
   FootballMatch({
     required this.id,
@@ -55,6 +63,8 @@ class FootballMatch {
     this.matchday,
     this.venue,
     this.referees = const [],
+    this.homeCrest,
+    this.awayCrest,
   });
 
   factory FootballMatch.fromJson(Map<String, dynamic> j) {
@@ -74,6 +84,8 @@ class FootballMatch {
       halfHome: ht['home'] as int?,
       halfAway: ht['away'] as int?,
       matchday: j['matchday'] as int?,
+      homeCrest: j['homeTeam']?['crest']?.toString(),
+      awayCrest: j['awayTeam']?['crest']?.toString(),
       venue: j['venue']?.toString(),
       referees: (j['referees'] as List? ?? [])
           .whereType<Map>()
@@ -87,8 +99,10 @@ class FootballMatch {
 class StandingRow {
   final int teamId, position, played, goalDiff, points;
   final String team;
+  final String? crest;
 
-  StandingRow(this.teamId, this.position, this.team, this.played, this.goalDiff, this.points);
+  StandingRow(this.teamId, this.position, this.team, this.played, this.goalDiff,
+      this.points, this.crest);
 
   factory StandingRow.fromJson(Map<String, dynamic> j) => StandingRow(
         (j['team']?['id'] ?? 0) as int,
@@ -97,6 +111,7 @@ class StandingRow {
         (j['playedGames'] ?? 0) as int,
         (j['goalDifference'] ?? 0) as int,
         (j['points'] ?? 0) as int,
+        j['team']?['crest']?.toString(),
       );
 }
 
@@ -104,9 +119,10 @@ class ScorerRow {
   final String name, team;
   final int teamId, played, goals;
   final int? assists, penalties;
+  final String? crest;
 
   ScorerRow(this.name, this.team, this.teamId, this.played, this.goals,
-      this.assists, this.penalties);
+      this.assists, this.penalties, this.crest);
 
   factory ScorerRow.fromJson(Map<String, dynamic> j) => ScorerRow(
         (j['player']?['name'] ?? '?').toString(),
@@ -116,6 +132,7 @@ class ScorerRow {
         (j['goals'] ?? 0) as int,
         j['assists'] as int?,
         j['penalties'] as int?,
+        j['team']?['crest']?.toString(),
       );
 }
 
@@ -160,7 +177,7 @@ class Player {
 
 class TeamInfo {
   final String name;
-  final String? venue, colors, coach;
+  final String? venue, colors, coach, crest;
   final int? founded;
   final List<Player> squad;
 
@@ -169,6 +186,7 @@ class TeamInfo {
     this.venue,
     this.colors,
     this.coach,
+    this.crest,
     this.founded,
     required this.squad,
   });
@@ -178,6 +196,7 @@ class TeamInfo {
         venue: j['venue']?.toString(),
         colors: j['clubColors']?.toString(),
         coach: j['coach']?['name']?.toString(),
+        crest: j['crest']?.toString(),
         founded: j['founded'] as int?,
         squad: (j['squad'] as List? ?? [])
             .map((e) => Player.fromJson(e as Map<String, dynamic>))
@@ -205,6 +224,12 @@ class NewsFeed {
 
 class FootballApi {
   static bool get configured => _baseUrl.isNotEmpty;
+
+  // Endereço do escudo pelo Worker (que libera o acesso e guarda em cache).
+  static String crestUrl(String? url) {
+    if (url == null || url.isEmpty || _baseUrl.isEmpty) return '';
+    return '$_baseUrl/api/crest?url=${Uri.encodeComponent(url)}';
+  }
 
   static Future<Map<String, dynamic>> _get(String path) async {
     final r = await http
