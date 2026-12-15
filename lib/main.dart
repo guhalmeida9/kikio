@@ -185,7 +185,20 @@ class LoadView<T> extends StatelessWidget {
       ? Center(child: child)
       : RefreshIndicator(
           onRefresh: onRefresh!,
-          child: ListView(children: [const SizedBox(height: 80), child]),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              const SizedBox(height: 80),
+              child,
+              Center(
+                child: OutlinedButton.icon(
+                  onPressed: onRefresh,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Tentar de novo'),
+                ),
+              ),
+            ],
+          ),
         );
 
   @override
@@ -319,7 +332,7 @@ class _MatchesPageState extends State<MatchesPage> {
       day = DateTime(day.year, day.month, day.day + n);
       future = Completer<List<FootballMatch>>().future;
     });
-    _wait = Timer(const Duration(milliseconds: 500), () {
+    _wait = Timer(const Duration(milliseconds: 700), () {
       if (mounted) setState(_load);
     });
   }
