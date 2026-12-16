@@ -9,6 +9,7 @@ import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 
 import 'auth.dart';
+import 'crest.dart';
 import 'ui.dart';
 
 // Matérias escritas pela equipe do Kikio, guardadas no Firestore.
@@ -26,6 +27,8 @@ class Article {
   final DateTime? createdAt;
   final bool published;
   final Uint8List? thumb;
+  final Map<String, dynamic>? match; // matérias automáticas de jogo
+  final int? round; // resumo automático de rodada
 
   Article({
     required this.id,
@@ -36,6 +39,8 @@ class Article {
     required this.createdAt,
     required this.published,
     this.thumb,
+    this.match,
+    this.round,
   });
 
   factory Article.fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
@@ -50,6 +55,8 @@ class Article {
       createdAt: (j['criadoEm'] as Timestamp?)?.toDate(),
       published: j['publicada'] == true,
       thumb: (t == null || t.isEmpty) ? null : base64Decode(t),
+      match: j['jogo'] is Map ? Map<String, dynamic>.from(j['jogo'] as Map) : null,
+      round: (j['rodada'] as num?)?.toInt(),
     );
   }
 }
@@ -236,7 +243,7 @@ class ArticlePage extends StatelessWidget {
               const SizedBox(height: 18),
               FutureBuilder<Uint8List?>(
                 future: Articles.image(a.id),
-                builder: (c, s) => MemoryPhoto(bytes: s.data ?? a.thumb, radius: 16),
+                builder: (c, s) => ArticleCover(a, bytes: s.data, radius: 16),
               ),
               const SizedBox(height: 22),
               for (final p in a.body.split(RegExp(r'\n\s*\n')))
@@ -292,7 +299,7 @@ class NewsroomPage extends StatelessWidget {
                 Card(
                   child: ListTile(
                     leading: SizedBox(
-                        width: 64, child: MemoryPhoto(bytes: a.thumb, aspect: 4 / 3, radius: 8)),
+                        width: 64, child: ArticleCover(a, aspect: 4 / 3, radius: 8, compact: true)),
                     title: Text(a.title.isEmpty ? '(sem título)' : a.title,
                         maxLines: 2, overflow: TextOverflow.ellipsis),
                     subtitle: Text(
@@ -509,6 +516,78 @@ class _EditorPageState extends State<EditorPage> {
                 ),
               ]),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// Capa da matéria: a foto, se houver; senão, nas automáticas, o placar com
+// escudos (jogo) ou o número da rodada (resumo).
+class ArticleCover extends StatelessWidget {
+  final Article a;
+  final Uint8List? bytes;
+  final double aspect, radius;
+  final bool compact;
+  const ArticleCover(this.a,
+      {super.key, this.bytes, this.aspect = 16 / 10, this.radius = 12, this.compact = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = bytes ?? a.thumb;
+    final m = a.match;
+    if (photo != null || (m == null && a.round == null)) {
+      return MemoryPhoto(bytes: photo, aspect: aspect, radius: radius);
+    }
+    final big = compact ? 0.45 : 1.0;
+    Widget child;
+    if (m != null) {
+      Widget side(String crestKey, String nameKey) {
+        final col = Column(mainAxisSize: MainAxisSize.min, children: [
+              Crest(url: m[crestKey]?.toString(), size: 56 * big),
+              if (!compact) ...[
+                const SizedBox(height: 10),
+                Text('${m[nameKey] ?? ''}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+              ],
+            ]);
+        return compact ? Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: col) : Expanded(child: col);
+      }
+
+      child = Row(mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max, children: [
+        side('escudoMandante', 'mandante'),
+        Text('${m['golsMandante'] ?? ''} – ${m['golsVisitante'] ?? ''}',
+            style: TextStyle(
+                fontSize: 40 * big, fontWeight: FontWeight.w800, letterSpacing: -1)),
+        side('escudoVisitante', 'visitante'),
+      ]);
+    } else {
+      child = Column(mainAxisSize: MainAxisSize.min, children: [
+        if (!compact)
+          const Text('RODADA',
+              style: TextStyle(fontSize: 12, letterSpacing: 2, color: K.muted, fontWeight: FontWeight.w600)),
+        Text('${a.round}',
+            style: TextStyle(fontSize: 56 * big, fontWeight: FontWeight.w800, height: 1.1)),
+      ]);
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: AspectRatio(
+        aspectRatio: aspect,
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [K.surfaceHi, K.surface],
+            ),
+          ),
+          child: Padding(
+            padding: EdgeInsets.all(compact ? 6 : 16),
+            child: Center(child: compact ? FittedBox(fit: BoxFit.scaleDown, child: child) : child),
           ),
         ),
       ),

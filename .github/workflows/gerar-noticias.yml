@@ -1,0 +1,40 @@
+# Robô de notícias: escreve matérias sobre os jogos encerrados e publica no
+# Firestore. Roda sozinho a cada 30 minutos; também dá para rodar na mão em
+# Actions > Gerar notícias > Run workflow.
+name: Gerar notícias
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      dias:
+        description: 'Escrever sobre jogos dos últimos quantos dias'
+        default: '3'
+      teste:
+        description: 'Só mostrar as matérias no log, sem publicar'
+        type: boolean
+        default: false
+
+concurrency:
+  group: gerar-noticias
+  cancel-in-progress: false
+
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Escrever e publicar
+        run: node tools/gerar-noticias.mjs
+        env:
+          KIKIO_API_BASE_URL: ${{ vars.KIKIO_API_BASE_URL }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          DIAS: ${{ inputs.dias || '3' }}
+          TESTE: ${{ inputs.teste && '1' || '0' }}

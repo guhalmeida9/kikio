@@ -113,7 +113,7 @@ class _NewsPageState extends State<NewsPage> {
         borderRadius: BorderRadius.circular(18),
         onTap: () => _read(a),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          MemoryPhoto(bytes: a.thumb, radius: 18),
+          ArticleCover(a, radius: 18),
           const SizedBox(height: 14),
           Text(a.title,
               maxLines: 4,
@@ -130,7 +130,7 @@ class _NewsPageState extends State<NewsPage> {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 14),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: 120, child: MemoryPhoto(bytes: a.thumb, aspect: 4 / 3)),
+            SizedBox(width: 120, child: ArticleCover(a, aspect: 4 / 3, compact: true)),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
