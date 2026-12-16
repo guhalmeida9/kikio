@@ -698,7 +698,7 @@ class _MatchPageState extends State<MatchPage> {
                       Column(children: [
                         if (m.isLive) LiveBadge(m.status),
                         Text(
-                          hasScore ? '${m.homeGoals}  ${m.awayGoals}' : _hm(m.time),
+                          hasScore ? '${m.homeGoals} – ${m.awayGoals}' : _hm(m.time),
                           style: TextStyle(
                             fontSize: 34,
                             fontWeight: FontWeight.w800,
@@ -987,6 +987,24 @@ class _TeamPageState extends State<TeamPage> {
 
   Widget _title(String text) => SectionLabel(text, padding: const EdgeInsets.fromLTRB(20, 20, 20, 6));
 
+  Widget _row(String label, String? value) {
+    if (value == null || value.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SizedBox(width: 96, child: Text(label, style: const TextStyle(fontSize: 13, color: K.muted))),
+        Expanded(
+          child: Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+        ),
+      ]),
+    );
+  }
+
+  Widget _box(List<Widget> children) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Card(child: Column(children: children)),
+      );
+
   List<Widget> _squad(List<Player> squad) {
     final groups = <String, List<Player>>{
       'Goleiros': [],
@@ -1000,15 +1018,18 @@ class _TeamPageState extends State<TeamPage> {
     final out = <Widget>[];
     groups.forEach((title, list) {
       if (list.isEmpty) return;
-      out.add(_title(title));
-      for (final p in list) {
-        out.add(ListTile(
-          dense: true,
-          leading: PlayerAvatar(name: p.name, size: 36),
-          title: Text(p.name),
-          subtitle: Text(p.subtitle),
-        ));
-      }
+      out.add(_title('$title · ${list.length}'));
+      out.add(_box([
+        for (var i = 0; i < list.length; i++) ...[
+          if (i > 0) const Divider(height: 1, indent: 64, endIndent: 16),
+          ListTile(
+            leading: PlayerAvatar(name: list[i].name, size: 36),
+            title: Text(list[i].name, style: const TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: Text(list[i].subtitle,
+                style: const TextStyle(fontSize: 12, color: K.muted)),
+          ),
+        ],
+      ]));
     });
     return out;
   }
@@ -1017,46 +1038,58 @@ class _TeamPageState extends State<TeamPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.name),
         actions: [
           AnimatedBuilder(
             animation: favorites,
             builder: (c, _) {
               final fav = favorites.teams.contains(widget.name);
               return IconButton(
-                icon: Icon(fav ? Icons.star : Icons.star_outline, color: fav ? kPurple : null),
+                tooltip: fav ? 'Remover dos favoritos' : 'Favoritar',
+                icon: Icon(fav ? Icons.star_rounded : Icons.star_outline_rounded,
+                    color: fav ? kPurple : null),
                 onPressed: () => favorites.toggle(widget.name),
               );
             },
           ),
+          const SizedBox(width: 8),
         ],
       ),
       body: LoadView<TeamInfo>(
         future: info,
         builder: (t) => ListView(
+          padding: const EdgeInsets.only(bottom: 24),
           children: [
-            Card(
-              margin: const EdgeInsets.all(12),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (t.crest != null)
-                      Center(
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: Crest(url: t.crest, size: 72),
-                        ),
-                      ),
-                    if (t.venue != null) Text('Estádio: ${t.venue}'),
-                    if (t.founded != null) Text('Fundação: ${t.founded}'),
-                    if (t.colors != null) Text('Cores: ${t.colors}'),
-                    if (t.coach != null) Text('Técnico: ${t.coach}'),
-                  ],
-                ),
-              ),
+            // Escudo e nome em destaque.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Column(children: [
+                Crest(url: t.crest, size: 84),
+                const SizedBox(height: 12),
+                Text(t.name.isEmpty ? widget.name : t.name,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+                if (t.founded != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text('Fundado em ${t.founded}',
+                        style: const TextStyle(fontSize: 13, color: K.muted)),
+                  ),
+              ]),
             ),
+            if (t.venue != null || t.coach != null || t.colors != null) ...[
+              _title('Clube'),
+              _box([
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  child: Column(children: [
+                    _row('Técnico', t.coach),
+                    _row('Estádio', t.venue),
+                    _row('Cores', colorsPt(t.colors)),
+                  ]),
+                ),
+              ]),
+            ],
             _title('Próximos jogos'),
             FutureBuilder<List<FootballMatch>>(
               future: next,
@@ -1069,25 +1102,18 @@ class _TeamPageState extends State<TeamPage> {
                 }
                 final list = s.data ?? [];
                 if (s.hasError || list.isEmpty) {
-                  return const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Text('Nenhum jogo agendado no momento.'),
-                  );
+                  return const Msg('Nenhum jogo agendado no momento.');
                 }
                 return Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Column(children: list.map((m) => MatchTile(m, showDate: true)).toList()),
                 );
               },
             ),
             if (t.squad.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('Elenco indisponível no momento.'),
-              )
+              const Msg('Elenco indisponível no momento.')
             else
               ..._squad(t.squad),
-            const SizedBox(height: 24),
           ],
         ),
       ),

@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 // URL do Cloudflare Worker, definida na compilação (--dart-define).
@@ -30,6 +30,78 @@ String statusPt(String s) {
     default:
       return s;
   }
+}
+
+// A API manda nomes em inglês; traduz os mais comuns.
+const _countries = {
+  'Brazil': 'Brasil',
+  'Argentina': 'Argentina',
+  'Uruguay': 'Uruguai',
+  'Paraguay': 'Paraguai',
+  'Colombia': 'Colômbia',
+  'Chile': 'Chile',
+  'Ecuador': 'Equador',
+  'Peru': 'Peru',
+  'Venezuela': 'Venezuela',
+  'Bolivia': 'Bolívia',
+  'Portugal': 'Portugal',
+  'Spain': 'Espanha',
+  'Italy': 'Itália',
+  'France': 'França',
+  'Germany': 'Alemanha',
+  'England': 'Inglaterra',
+  'Netherlands': 'Holanda',
+  'Belgium': 'Bélgica',
+  'United States': 'Estados Unidos',
+  'USA': 'Estados Unidos',
+  'Mexico': 'México',
+  'Japan': 'Japão',
+  'Angola': 'Angola',
+  'Nigeria': 'Nigéria',
+  'Ghana': 'Gana',
+  'Cameroon': 'Camarões',
+  'Croatia': 'Croácia',
+  'Serbia': 'Sérvia',
+  'Switzerland': 'Suíça',
+  'Poland': 'Polônia',
+  'Greece': 'Grécia',
+  'Canada': 'Canadá',
+  'Costa Rica': 'Costa Rica',
+  'Panama': 'Panamá',
+  'Haiti': 'Haiti',
+};
+
+String countryPt(String c) => _countries[c] ?? c;
+
+const _colors = {
+  'black': 'preto',
+  'white': 'branco',
+  'red': 'vermelho',
+  'blue': 'azul',
+  'royal blue': 'azul royal',
+  'navy blue': 'azul-marinho',
+  'sky blue': 'azul-celeste',
+  'green': 'verde',
+  'yellow': 'amarelo',
+  'gold': 'dourado',
+  'orange': 'laranja',
+  'maroon': 'grená',
+  'claret': 'grená',
+  'burgundy': 'bordô',
+  'grey': 'cinza',
+  'gray': 'cinza',
+  'silver': 'prata',
+  'purple': 'roxo',
+};
+
+String? colorsPt(String? s) {
+  if (s == null || s.isEmpty) return s;
+  return s.split('/').map((p) {
+    final t = p.trim();
+    final pt = _colors[t.toLowerCase()];
+    if (pt == null) return t;
+    return pt[0].toUpperCase() + pt.substring(1);
+  }).join(' e ');
 }
 
 String initialsOf(String name) {
@@ -206,10 +278,10 @@ class Player {
 
   String get subtitle {
     final parts = <String>[
-      if (nationality.isNotEmpty) nationality,
+      if (nationality.isNotEmpty) countryPt(nationality),
       if (age != null) '$age anos',
     ];
-    return parts.join(' • ');
+    return parts.join(' · ');
   }
 }
 
