@@ -16,6 +16,7 @@ class NewsPage extends StatefulWidget {
 class _NewsPageState extends State<NewsPage> {
   late Future<List<NewsItem>> future;
   final Stream<List<Article>> _own = Articles.published();
+  String cat = 'Tudo';
 
   @override
   void initState() {
@@ -121,7 +122,7 @@ class _NewsPageState extends State<NewsPage> {
               style: const TextStyle(
                   fontSize: 22, fontWeight: FontWeight.w700, height: 1.25, letterSpacing: -0.3)),
           const SizedBox(height: 8),
-          Text(agoPt(a.createdAt), style: const TextStyle(fontSize: 13, color: K.muted)),
+          Text('${a.category} · ${agoPt(a.createdAt)}', style: const TextStyle(fontSize: 13, color: K.muted)),
         ]),
       );
 
@@ -139,10 +140,31 @@ class _NewsPageState extends State<NewsPage> {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.3)),
                 const SizedBox(height: 6),
-                Text(agoPt(a.createdAt), style: const TextStyle(fontSize: 12, color: K.muted)),
+                Text('${a.category} · ${agoPt(a.createdAt)}', style: const TextStyle(fontSize: 12, color: K.muted)),
               ]),
             ),
           ]),
+        ),
+      );
+
+  // Filtro por categoria, no topo da lista.
+  Widget _filters() => SizedBox(
+        height: 48,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(bottom: 12),
+          children: [
+            for (final c in ['Tudo', ...kCategories])
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(c),
+                  selected: cat == c,
+                  showCheckmark: false,
+                  onSelected: (_) => setState(() => cat = c),
+                ),
+              ),
+          ],
         ),
       );
 
@@ -153,13 +175,17 @@ class _NewsPageState extends State<NewsPage> {
     return StreamBuilder<List<Article>>(
       stream: _own,
       builder: (c, own) {
-        final mine = own.data ?? const <Article>[];
+        final mine = (own.data ?? const <Article>[])
+            .where((a) => cat == 'Tudo' || a.category == cat)
+            .toList();
         return FutureBuilder<List<NewsItem>>(
           future: future,
           builder: (c, s) {
-            final ext = s.data ?? const <NewsItem>[];
+            final ext = (s.data ?? const <NewsItem>[])
+                .where((n) => cat == 'Tudo' || headlineCategory(n.title) == cat)
+                .toList();
             final loading = s.connectionState != ConnectionState.done && !s.hasData;
-            if (mine.isEmpty && ext.isEmpty) {
+            if (mine.isEmpty && ext.isEmpty && cat == 'Tudo') {
               if (loading) return const Center(child: CircularProgressIndicator());
               return _msg(s.hasError
                   ? 'Não foi possível carregar as notícias agora. Puxe para tentar de novo.'
@@ -171,6 +197,13 @@ class _NewsPageState extends State<NewsPage> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                 children: [
+                  _filters(),
+                  if (mine.isEmpty && ext.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 48),
+                      child: Text(loading ? 'Carregando…' : 'Nenhuma notícia de $cat agora.',
+                          textAlign: TextAlign.center, style: const TextStyle(color: K.muted)),
+                    ),
                   if (mine.isNotEmpty) ...[
                     _ownHero(mine.first),
                     const SizedBox(height: 8),

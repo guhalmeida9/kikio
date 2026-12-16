@@ -22,6 +22,24 @@ import 'ui.dart';
 // As fotos ficam no próprio Firestore para não precisar de outro serviço
 // (o Firebase Storage exige plano pago).
 
+// Categorias das matérias (a equipe escolhe uma ao escrever).
+const kCategories = ['Jogos', 'Mercado', 'Bastidores', 'Seleção', 'Outros'];
+
+// Categoria de uma manchete de outro site, pelas palavras do título.
+String headlineCategory(String title) {
+  final t = title.toLowerCase();
+  bool has(List<String> w) => w.any(t.contains);
+  if (has(['seleção', 'selecao', 'ancelotti', 'eliminatórias', 'copa do mundo'])) return 'Seleção';
+  if (has(['contrat', 'reforço', 'reforco', 'acerta', 'negocia', 'transfer',
+      'empréstimo', 'emprestimo', 'proposta', 'renova', 'vendido', 'venda de',
+      'oferta', 'mercado', 'anuncia', 'assina', 'saída', 'deixa o'])) return 'Mercado';
+  if (has([' x ', 'vence', 'empata', 'goleia', 'derrota', 'rodada', 'placar',
+      'escalação', 'gol'])) return 'Jogos';
+  if (has(['técnico', 'treinador', 'presidente', 'diretoria', 'lesão', 'lesionado',
+      'demit', 'bastidor', 'eleição', 'salário'])) return 'Bastidores';
+  return 'Outros';
+}
+
 class Article {
   final String id, title, summary, body, author;
   final DateTime? createdAt;
@@ -29,6 +47,7 @@ class Article {
   final Uint8List? thumb;
   final Map<String, dynamic>? match; // matérias automáticas de jogo
   final int? round; // resumo automático de rodada
+  final String category;
 
   Article({
     required this.id,
@@ -41,6 +60,7 @@ class Article {
     this.thumb,
     this.match,
     this.round,
+    this.category = 'Outros',
   });
 
   factory Article.fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
@@ -57,6 +77,9 @@ class Article {
       thumb: (t == null || t.isEmpty) ? null : base64Decode(t),
       match: j['jogo'] is Map ? Map<String, dynamic>.from(j['jogo'] as Map) : null,
       round: (j['rodada'] as num?)?.toInt(),
+      category: kCategories.contains(j['categoria'])
+          ? j['categoria'] as String
+          : (j['jogo'] != null || j['rodada'] != null ? 'Jogos' : 'Outros'),
     );
   }
 }
@@ -122,6 +145,7 @@ class Articles {
     required String body,
     required String author,
     required bool published,
+    required String category,
     Uint8List? photo, // já reduzida
     Uint8List? thumb,
   }) async {
@@ -132,6 +156,7 @@ class Articles {
       'texto': body,
       'autor': author,
       'publicada': published,
+      'categoria': category,
       'editadoPor': FirebaseAuth.instance.currentUser?.uid,
     };
     if (id == null) data['criadoEm'] = FieldValue.serverTimestamp();
@@ -333,6 +358,7 @@ class _EditorPageState extends State<EditorPage> {
   late final body = TextEditingController(text: widget.article?.body);
   late final author = TextEditingController(text: widget.article?.author ?? 'Redação Kikio');
   Uint8List? photo, thumb;
+  late String category = widget.article?.category ?? 'Mercado';
   bool busy = false;
 
   @override
@@ -382,6 +408,7 @@ class _EditorPageState extends State<EditorPage> {
         body: body.text.trim(),
         author: author.text.trim().isEmpty ? 'Redação Kikio' : author.text.trim(),
         published: publish,
+        category: category,
         photo: photo,
         thumb: photo != null ? thumb : null,
       );
@@ -473,6 +500,17 @@ class _EditorPageState extends State<EditorPage> {
                 child: Text('Use só fotos que o Kikio tem direito de usar (próprias ou licenciadas).',
                     style: TextStyle(fontSize: 12, color: K.muted)),
               ),
+              const SectionLabel('Categoria', padding: EdgeInsets.fromLTRB(4, 0, 4, 0)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final c in kCategories)
+                  ChoiceChip(
+                    label: Text(c),
+                    selected: category == c,
+                    onSelected: (_) => setState(() => category = c),
+                  ),
+              ]),
+              const SizedBox(height: 16),
               TextField(controller: title, maxLines: 2, decoration: _dec('Título')),
               const SizedBox(height: 12),
               TextField(

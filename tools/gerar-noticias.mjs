@@ -133,6 +133,7 @@ function materiaDoJogo(m, tabela) {
     titulo,
     resumo: `${H} ${gh} x ${ga} ${A}, pela ${rodada}ª rodada do Brasileirão.`,
     texto: p.join('\n\n'),
+    categoria: 'Jogos',
     criadoEm: horaDaMateria(m.utcDate),
     jogo: {
       mandante: H, visitante: A,
@@ -175,6 +176,7 @@ function materiaDaRodada(n, jogos, tabela, artilheiros) {
     titulo: ultima && lider ? `${nome(lider.team)} termina o Brasileirão na liderança` : `Resumo da ${n}ª rodada: ${placar(maior)}`,
     resumo: `Todos os resultados, a liderança e a artilharia depois da ${n}ª rodada do Brasileirão.`,
     texto: p.join('\n\n'),
+    categoria: 'Jogos',
     criadoEm: horaDaMateria(fim, 3),
     rodada: n,
   };
