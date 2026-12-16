@@ -41,6 +41,7 @@ class K {
         scrolledUnderElevation: 0,
       ),
       dividerColor: line,
+      dividerTheme: const DividerThemeData(color: line, thickness: 1, space: 1),
       progressIndicatorTheme: const ProgressIndicatorThemeData(color: text),
       listTileTheme: const ListTileThemeData(iconColor: muted),
       splashFactory: InkSparkle.splashFactory,
