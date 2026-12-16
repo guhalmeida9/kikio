@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'services/football_api.dart';
+import 'ui.dart';
 
-
-// Mostra só título e data. Ao tocar, abre a notícia no site de origem.
+// Notícias com foto: a primeira em destaque, as outras em lista com miniatura.
+// Ao tocar, abre a matéria no site de origem.
 class NewsPage extends StatefulWidget {
   const NewsPage({super.key});
 
@@ -12,14 +13,17 @@ class NewsPage extends StatefulWidget {
 }
 
 class _NewsPageState extends State<NewsPage> {
-  late Future<NewsFeed> future;
+  late Future<List<NewsItem>> future;
 
   @override
   void initState() {
     super.initState();
-    future = FootballApi.configured
-        ? FootballApi.news('trivela')
-        : Future.value(NewsFeed('', <NewsItem>[]));
+    future = FootballApi.configured ? FootballApi.allNews() : Future.value(<NewsItem>[]);
+  }
+
+  Future<void> _refresh() async {
+    setState(() => future = FootballApi.allNews(fresh: true));
+    await future.catchError((_) => <NewsItem>[]);
   }
 
   Future<void> _open(String link) async {
@@ -30,86 +34,144 @@ class _NewsPageState extends State<NewsPage> {
     } catch (_) {}
   }
 
-  String _day(DateTime? d) => d == null
-      ? ''
-      : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
+  // "Há 5 min", "Há 2 h", "Ontem", "12/12".
+  String _ago(DateTime? d) {
+    if (d == null) return '';
+    final diff = DateTime.now().difference(d);
+    if (diff.inMinutes < 1) return 'Agora';
+    if (diff.inMinutes < 60) return 'Há ${diff.inMinutes} min';
+    if (diff.inHours < 24) return 'Há ${diff.inHours} h';
+    if (diff.inDays == 1) return 'Ontem';
+    return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
+  }
 
-  Widget _msg(String text) => Center(
+  String _meta(NewsItem n) =>
+      [n.source, _ago(n.date)].where((s) => s.isNotEmpty).join(' · ');
+
+  Widget _msg(String text) => RefreshIndicator(
+        onRefresh: _refresh,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            const SizedBox(height: 80),
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(text,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: K.muted, height: 1.4)),
+            ),
+          ],
+        ),
+      );
+
+  Widget _hero(NewsItem n) => InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => _open(n.link),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          NewsImage(url: n.image, aspect: 16 / 10, radius: 18),
+          const SizedBox(height: 14),
+          Text(n.title,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                  fontSize: 22, fontWeight: FontWeight.w700, height: 1.25, letterSpacing: -0.3)),
+          const SizedBox(height: 8),
+          Text(_meta(n), style: const TextStyle(fontSize: 13, color: K.muted)),
+        ]),
+      );
+
+  Widget _row(NewsItem n) => InkWell(
+        onTap: () => _open(n.link),
         child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(text, textAlign: TextAlign.center),
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 120, child: NewsImage(url: n.image, aspect: 4 / 3, radius: 12)),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(n.title,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.3)),
+                const SizedBox(height: 6),
+                Text(_meta(n), style: const TextStyle(fontSize: 12, color: K.muted)),
+              ]),
+            ),
+          ]),
         ),
       );
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<NewsFeed>(
+    return FutureBuilder<List<NewsItem>>(
       future: future,
       builder: (c, s) {
         if (!FootballApi.configured) {
           return _msg('Dados ainda não conectados. Falta configurar KIKIO_API_BASE_URL.');
         }
-        if (s.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
+        if (!s.hasData) {
+          if (s.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          return _msg('Não foi possível carregar as notícias agora. Puxe para tentar de novo.');
         }
-        if (s.hasError) {
-          return _msg('Não foi possível carregar as notícias agora. Tente novamente mais tarde.');
-        }
-        final feed = s.data!;
-        if (feed.items.isEmpty) return _msg('Nenhuma notícia disponível agora.');
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-          children: [
-            Card(
-              child: Column(children: [
-                for (var i = 0; i < feed.items.length; i++) ...[
-                  if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
-                  InkWell(
-                    onTap: () => _open(feed.items[i].link),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(feed.items[i].title,
-                                    maxLines: 3,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        fontSize: 15, fontWeight: FontWeight.w600, height: 1.3)),
-                                const SizedBox(height: 6),
-                                Text(
-                                  [feed.source, _day(feed.items[i].date)]
-                                      .where((s) => s.isNotEmpty)
-                                      .join(' · '),
-                                  style: const TextStyle(fontSize: 12, color: Color(0xFF8A8B91)),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          const Icon(Icons.north_east_rounded, size: 16, color: Color(0xFF8A8B91)),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ]),
-            ),
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                'As notícias abrem no site de origem.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: Color(0xFF8A8B91)),
+        final items = s.data!;
+        if (items.isEmpty) return _msg('Nenhuma notícia disponível agora.');
+        return RefreshIndicator(
+          onRefresh: _refresh,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            children: [
+              _hero(items.first),
+              const SizedBox(height: 8),
+              for (final n in items.skip(1)) ...[
+                const Divider(height: 1),
+                _row(n),
+              ],
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('As notícias abrem no site de origem.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12, color: K.muted)),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
+    );
+  }
+}
+
+// Foto da notícia com cantos arredondados. Sem foto, mostra um fundo neutro.
+class NewsImage extends StatelessWidget {
+  final String? url;
+  final double aspect;
+  final double radius;
+  const NewsImage({super.key, required this.url, required this.aspect, this.radius = 12});
+
+  @override
+  Widget build(BuildContext context) {
+    final src = FootballApi.imageUrl(url);
+    const empty = ColoredBox(
+      color: K.surface,
+      child: Center(child: Icon(Icons.sports_soccer_outlined, color: K.line, size: 32)),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: AspectRatio(
+        aspectRatio: aspect,
+        child: src.isEmpty
+            ? empty
+            : Image.network(
+                src,
+                fit: BoxFit.cover,
+                errorBuilder: (c, e, st) => empty,
+                frameBuilder: (c, child, frame, sync) => sync || frame != null
+                    ? child
+                    : const ColoredBox(color: K.surface),
+              ),
+      ),
     );
   }
 }

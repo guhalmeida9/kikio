@@ -315,14 +315,17 @@ class TeamInfo {
 }
 
 class NewsItem {
-  final String title, link;
+  final String title, link, source;
   final DateTime? date;
-  NewsItem(this.title, this.link, this.date);
+  final String? image;
+  NewsItem(this.title, this.link, this.date, {this.image, this.source = ''});
 
-  factory NewsItem.fromJson(Map<String, dynamic> j) => NewsItem(
+  factory NewsItem.fromJson(Map<String, dynamic> j, {String source = ''}) => NewsItem(
         (j['title'] ?? '').toString(),
         (j['link'] ?? '').toString(),
         DateTime.tryParse((j['date'] ?? '').toString())?.toLocal(),
+        image: (j['image'] as String?)?.isNotEmpty == true ? j['image'] as String : null,
+        source: source,
       );
 }
 
@@ -420,14 +423,35 @@ class FootballApi {
   static Future<List<FootballMatch>> teamMatches(int id) async =>
       _matches(await _get('/api/team-matches?id=$id'));
 
-  static Future<NewsFeed> news(String source) async {
-    final j = await _get('/api/news?source=$source');
+  static Future<NewsFeed> news(String source, {bool fresh = false}) async {
+    final j = await _get('/api/news?source=$source', fresh: fresh);
+    final name = (j['source'] ?? '').toString();
     return NewsFeed(
-      (j['source'] ?? '').toString(),
+      name,
       (j['items'] as List? ?? [])
-          .map((e) => NewsItem.fromJson(e as Map<String, dynamic>))
+          .map((e) => NewsItem.fromJson(e as Map<String, dynamic>, source: name))
           .toList(),
     );
+  }
+
+  // Junta as notícias de todas as fontes, mais novas primeiro. Se uma fonte
+  // falhar, mostra as outras; só dá erro se todas falharem.
+  static Future<List<NewsItem>> allNews({bool fresh = false}) async {
+    const sources = ['trivela', 'uol'];
+    final results = await Future.wait(sources.map(
+        (s) => news(s, fresh: fresh).then<NewsFeed?>((f) => f).catchError((_) => null)));
+    final ok = results.whereType<NewsFeed>().toList();
+    if (ok.isEmpty) throw Exception('sem notícias');
+    final seen = <String>{};
+    final all = [for (final f in ok) ...f.items].where((n) => seen.add(n.link)).toList()
+      ..sort((a, b) => (b.date ?? DateTime(2000)).compareTo(a.date ?? DateTime(2000)));
+    return all;
+  }
+
+  // Foto de notícia pelo Worker (o site de origem não libera direto no navegador).
+  static String imageUrl(String? url) {
+    if (url == null || url.isEmpty || _baseUrl.isEmpty) return '';
+    return '$_baseUrl/api/img?url=${Uri.encodeComponent(url)}';
   }
 
   static Future<FootballMatch> match(int id) async {

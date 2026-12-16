@@ -2,9 +2,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'links.dart';
 
-const _privacyUrl = 'https://guhalmeida9.github.io/kikio/privacidade.html';
 
 // Configuração pública do app web no Firebase (não é segredo).
 const _options = FirebaseOptions(
@@ -64,7 +63,7 @@ class AuthService {
 
   static Future<void> openPrivacy() async {
     try {
-      await launchUrl(Uri.parse(_privacyUrl), mode: LaunchMode.externalApplication);
+      await openSitePage(privacyPath);
     } catch (_) {}
   }
 

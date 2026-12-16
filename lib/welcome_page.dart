@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
+import 'links.dart';
 
 
-// Vídeo de fundo, hospedado no próprio site (arquivo web/fundo.mp4 no GitHub).
-const _videoUrl = 'https://guhalmeida9.github.io/kikio/fundo.mp4';
-
-// Tela inicial: vídeo em loop ao fundo, botão "Começar" e link "Logar >".
+// Tela inicial: vídeos de fundo em ciclo, botão "Começar" e link "Entrar".
 class WelcomePage extends StatefulWidget {
   final VoidCallback onStart;
   final VoidCallback onLogin;
@@ -17,24 +15,27 @@ class WelcomePage extends StatefulWidget {
 
 class _WelcomePageState extends State<WelcomePage> {
   VideoPlayerController? _video;
+  int _clip = 0;
+  bool _switching = false;
 
   @override
   void initState() {
     super.initState();
-    _startVideo();
+    _startVideo(0);
   }
 
-  // Tenta duas vezes (internet instável). Se falhar, fica o fundo escuro.
-  Future<void> _startVideo() async {
+  // Toca os vídeos de fundo um depois do outro, em ciclo. Tenta duas vezes
+  // cada um (internet instável). Se falhar, fica o fundo escuro.
+  Future<void> _startVideo(int clip) async {
     for (var attempt = 0; attempt < 2; attempt++) {
       final c = VideoPlayerController.networkUrl(
-        Uri.parse(_videoUrl),
+        siteUrl(videoPaths[clip]),
         videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
       );
       try {
         await c.initialize();
         await c.setVolume(0);
-        await c.setLooping(true);
+        await c.setLooping(videoPaths.length == 1);
       } catch (_) {
         await c.dispose();
         if (!mounted) return;
@@ -49,8 +50,26 @@ class _WelcomePageState extends State<WelcomePage> {
         await c.dispose();
         return;
       }
-      setState(() => _video = c);
+      c.addListener(() => _onTick(c));
+      final old = _video;
+      setState(() {
+        _video = c;
+        _clip = clip;
+      });
+      _switching = false;
+      await old?.dispose();
       return;
+    }
+    _switching = false;
+  }
+
+  // Quando um vídeo termina, passa para o próximo.
+  void _onTick(VideoPlayerController c) {
+    if (_switching || c != _video || videoPaths.length < 2) return;
+    final v = c.value;
+    if (v.isInitialized && v.duration > Duration.zero && v.position >= v.duration) {
+      _switching = true;
+      _startVideo((_clip + 1) % videoPaths.length);
     }
   }
 
@@ -85,6 +104,7 @@ class _WelcomePageState extends State<WelcomePage> {
             ),
             if (v != null && v.value.isInitialized)
               TweenAnimationBuilder<double>(
+                key: ValueKey(_clip),
                 tween: Tween(begin: 0, end: 1),
                 duration: const Duration(milliseconds: 700),
                 builder: (c, o, child) => Opacity(opacity: o, child: child),

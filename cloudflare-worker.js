@@ -17,7 +17,18 @@ const json = (obj, status = 200, extra = {}) =>
 
 const isId = (v) => /^\d{1,8}$/.test(v || '');
 
-// ---------- RSS: guarda só título, link e data (nunca o texto da matéria) ----------
+// ---------- RSS: guarda só título, link, data e foto (nunca o texto da matéria) ----------
+
+// Lê o feed na codificação que o site informa (o UOL usa ISO-8859-1).
+async function readText(res) {
+  const m = (res.headers.get("Content-Type") || "").match(/charset=([\w-]+)/i);
+  const buf = await res.arrayBuffer();
+  try {
+    return new TextDecoder(m ? m[1] : "utf-8").decode(buf);
+  } catch (e) {
+    return new TextDecoder("utf-8").decode(buf);
+  }
+}
 const decode = (s) =>
   s
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
@@ -46,6 +57,29 @@ function parseDate(s) {
   return Number.isNaN(ms) ? null : new Date(ms).toISOString();
 }
 
+// Sites de onde aceitamos repassar fotos de notícias.
+const IMG_HOSTS = ['trivela.com.br', 'media.trivela.com.br', 'conteudo.imguol.com.br', 'imguol.com.br'];
+const imgHostOk = (h) => IMG_HOSTS.some((d) => h === d || h.endsWith(`.${d}`));
+
+// Acha a foto da notícia: media:content, enclosure ou o primeiro <img> do texto.
+function findImage(item) {
+  const raw = item.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
+  const m =
+    raw.match(/<media:(?:content|thumbnail)[^>]*\burl=["']([^"']+)["']/i) ||
+    raw.match(/<enclosure[^>]*\burl=["']([^"']+)["'][^>]*type=["']image/i) ||
+    raw.match(/<img[^>]*\bsrc=["']([^"']+)["']/i);
+  if (!m) return null;
+  let url = m[1].replace(/&amp;/g, '&');
+  // O UOL manda miniatura 142x100; pede uma versão maior.
+  url = url.replace(/_v2_\d+x\d+\.(jpe?g|png|webp)$/i, '_v2_900x506.$1');
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && imgHostOk(u.hostname) ? u.toString() : null;
+  } catch (e) {
+    return null;
+  }
+}
+
 function parseRss(xml) {
   const items = [];
   for (const m of xml.matchAll(/<item[\s>][\s\S]*?<\/item>/g)) {
@@ -53,7 +87,7 @@ function parseRss(xml) {
     const title = tag(it, 'title');
     const link = tag(it, 'link');
     if (!title || !/^https?:\/\//.test(link)) continue;
-    items.push({ title, link, date: parseDate(tag(it, 'pubDate')) });
+    items.push({ title, link, date: parseDate(tag(it, 'pubDate')), image: findImage(it) });
   }
   items.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   return items.slice(0, 20);
@@ -110,8 +144,37 @@ export default {
         headers: { 'User-Agent': 'KikioApp/1.0 (app de fãs, sem fins lucrativos)' },
       });
       if (!up.ok) return json({ error: 'fonte indisponível' }, 502);
-      const res = json({ source: feed.name, items: parseRss(await up.text()) }, 200, {
+      const res = json({ source: feed.name, items: parseRss(await readText(up)) }, 200, {
         'Cache-Control': 'public, max-age=600',
+      });
+      ctx.waitUntil(cache.put(key, res.clone()));
+      return res;
+    }
+
+    // Foto de notícia: só de sites da lista, só imagem, até 3 MB.
+    if (url.pathname === '/api/img') {
+      let target;
+      try {
+        target = new URL(url.searchParams.get('url') || '');
+      } catch (e) {
+        return json({ error: 'url inválida' }, 400);
+      }
+      if (target.protocol !== 'https:' || !imgHostOk(target.hostname)) {
+        return json({ error: 'imagem não permitida' }, 400);
+      }
+      const hit = await cache.match(key);
+      if (hit) return hit;
+      const up = await fetch(target.toString(), {
+        headers: { 'User-Agent': 'KikioApp/1.0' },
+      });
+      const type = up.headers.get('Content-Type') || '';
+      const size = Number(up.headers.get('Content-Length') || 0);
+      if (!up.ok || !type.startsWith('image/') || size > 3_000_000) {
+        return json({ error: 'imagem indisponível' }, 404);
+      }
+      const res = new Response(up.body, {
+        status: 200,
+        headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=86400', ...CORS },
       });
       ctx.waitUntil(cache.put(key, res.clone()));
       return res;

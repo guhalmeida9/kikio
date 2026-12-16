@@ -8,6 +8,7 @@ import 'welcome_page.dart';
 import 'auth.dart';
 import 'crest.dart';
 import 'ui.dart';
+import 'terms_page.dart';
 
 const kPurple = K.accent;
 
@@ -34,6 +35,7 @@ final favorites = Favorites();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AuthService.init();
+  await Terms.load();
   favorites.load();
   runApp(const KikioApp());
 }
@@ -80,6 +82,10 @@ class _RootState extends State<Root> {
 
   @override
   Widget build(BuildContext context) {
+    // Primeiro acesso: aceitar os termos antes de tudo.
+    if (!Terms.accepted) {
+      return TermsPage(onAccepted: () => setState(() {}));
+    }
     if (!AuthService.available) {
       return entered
           ? const Shell()

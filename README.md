@@ -17,7 +17,7 @@ No celular, abra o link no Chrome e use **Adicionar à tela inicial** para ter o
 - **Tabela:** a classificação completa do campeonato, com pontos, jogos e saldo de gols.
 - **Artilheiros:** os maiores goleadores, com gols, jogos e, quando disponíveis, assistências e pênaltis.
 - **Times:** a página de cada clube, com estádio, ano de fundação, cores, técnico, elenco por posição e próximos jogos.
-- **Notícias:** manchetes recentes do futebol, que abrem no site de origem.
+- **Notícias:** manchetes recentes com foto, que abrem no site de origem.
 - **Favoritos:** marque seus times com a estrela. Eles ficam salvos no seu aparelho.
 - **Conta:** cadastro e login com e-mail e senha ou com a conta Google.
 
@@ -25,15 +25,15 @@ No celular, abra o link no Chrome e use **Adicionar à tela inicial** para ter o
 
 O Kikio está em desenvolvimento e, por enquanto, cobre apenas o Brasileirão Série A. Algumas informações dependem do que a fonte de dados gratuita oferece, então nem toda partida tem todos os detalhes. O app funciona no navegador do celular e do computador.
 
-## Sobre o projeto
+## Sobre o Kikio
 
-O Kikio é um projeto de fã, feito sem fins lucrativos. Não tem ligação com a CBF, com clubes ou com ligas.
+O Kikio é um app de futebol. Não tem ligação oficial com a CBF, com clubes ou com ligas. Veja os [Termos de uso](web/termos.html) e a [Política de privacidade](web/privacidade.html).
 
 ## Créditos
 
 - Dados de partidas, classificação, artilheiros e elencos: [football-data.org](https://www.football-data.org)
 - Notícias: manchetes de feeds públicos de sites esportivos brasileiros, sempre com link para o site original. O Kikio não copia o texto das matérias.
-- Vídeo da tela inicial: clipe gratuito do Mixkit, sob a Licença Mixkit.
+- Vídeos da tela inicial: arquivos `web/fundo1.mp4` e `web/fundo2.mp4`.
 
 ## Tecnologia
 
