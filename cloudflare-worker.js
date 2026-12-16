@@ -164,9 +164,18 @@ export default {
       }
       const hit = await cache.match(key);
       if (hit) return hit;
-      const up = await fetch(target.toString(), {
-        headers: { 'User-Agent': 'KikioApp/1.0' },
-      });
+      // No UOL, se o tamanho grande falhar, tenta tamanhos menores.
+      const tries = [target.toString()];
+      if (/_v2_\d+x\d+\.(jpe?g|png|webp)$/i.test(target.pathname)) {
+        for (const s of ['615x300', '450x450', '300x200', '142x100']) {
+          tries.push(target.toString().replace(/_v2_\d+x\d+\./i, `_v2_${s}.`));
+        }
+      }
+      let up;
+      for (const t of tries) {
+        up = await fetch(t, { headers: { 'User-Agent': 'KikioApp/1.0' } });
+        if (up.ok && (up.headers.get('Content-Type') || '').startsWith('image/')) break;
+      }
       const type = up.headers.get('Content-Type') || '';
       const size = Number(up.headers.get('Content-Length') || 0);
       if (!up.ok || !type.startsWith('image/') || size > 3_000_000) {
