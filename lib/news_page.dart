@@ -30,7 +30,9 @@ class _NewsPageState extends State<NewsPage> {
     final uri = Uri.tryParse(link);
     if (uri == null) return;
     try {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+      // No Android abre numa janela do navegador por cima do Kikio, sem sair do app.
+      // No site, abre em outra aba.
+      await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
     } catch (_) {}
   }
 
