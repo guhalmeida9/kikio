@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
-const _purple = Color(0xFF9B6DFF);
 
 // Vídeo de fundo, hospedado no próprio site (arquivo web/fundo.mp4 no GitHub).
 const _videoUrl = 'https://guhalmeida9.github.io/kikio/fundo.mp4';
@@ -71,7 +70,7 @@ class _WelcomePageState extends State<WelcomePage> {
         if (c != null && !c.value.isPlaying) c.play();
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFF09090F),
+        backgroundColor: const Color(0xFF0B0B0D),
         body: Stack(
           fit: StackFit.expand,
           children: [
@@ -80,7 +79,7 @@ class _WelcomePageState extends State<WelcomePage> {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0xFF1E1236), Color(0xFF09090F)],
+                  colors: [Color(0xFF151518), Color(0xFF0B0B0D)],
                 ),
               ),
             ),
@@ -105,7 +104,7 @@ class _WelcomePageState extends State<WelcomePage> {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0x55000000), Color(0x33000000), Color(0xDD09090F)],
+                  colors: [Color(0x55000000), Color(0x33000000), Color(0xEE0B0B0D)],
                 ),
               ),
             ),
@@ -117,7 +116,7 @@ class _WelcomePageState extends State<WelcomePage> {
                     const Spacer(),
                     const Text('Kikio',
                         style: TextStyle(
-                            fontSize: 52, fontWeight: FontWeight.bold, color: Colors.white)),
+                            fontSize: 52, fontWeight: FontWeight.w800, letterSpacing: -2, color: Colors.white)),
                     const SizedBox(height: 8),
                     const Text('O futebol em todos os detalhes.',
                         style: TextStyle(fontSize: 16, color: Colors.white70)),
@@ -128,12 +127,12 @@ class _WelcomePageState extends State<WelcomePage> {
                       child: FilledButton(
                         onPressed: widget.onStart,
                         style: FilledButton.styleFrom(
-                          backgroundColor: _purple,
-                          foregroundColor: Colors.white,
+                          backgroundColor: Colors.white,
+                          foregroundColor: Colors.black,
                           shape: const StadiumBorder(),
                         ),
                         child: const Text('Começar',
-                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -146,9 +145,9 @@ class _WelcomePageState extends State<WelcomePage> {
                           onTap: widget.onLogin,
                           child: const Padding(
                             padding: EdgeInsets.symmetric(vertical: 8),
-                            child: Text('Logar >',
+                            child: Text('Entrar',
                                 style: TextStyle(
-                                    color: _purple, fontWeight: FontWeight.bold)),
+                                    color: Colors.white, fontWeight: FontWeight.w600)),
                           ),
                         ),
                       ],

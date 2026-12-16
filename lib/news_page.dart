@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'services/football_api.dart';
 
-const _purple = Color(0xFF9B6DFF);
 
 // Mostra só título e data. Ao tocar, abre a notícia no site de origem.
 class NewsPage extends StatefulWidget {
@@ -59,22 +58,53 @@ class _NewsPageState extends State<NewsPage> {
         final feed = s.data!;
         if (feed.items.isEmpty) return _msg('Nenhuma notícia disponível agora.');
         return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
           children: [
-            for (final n in feed.items)
-              ListTile(
-                title: Text(n.title, maxLines: 3, overflow: TextOverflow.ellipsis),
-                subtitle: _day(n.date).isEmpty
-                    ? null
-                    : Text(_day(n.date), style: const TextStyle(fontSize: 12)),
-                trailing: const Icon(Icons.open_in_new, size: 18, color: _purple),
-                onTap: () => _open(n.link),
-              ),
+            Card(
+              child: Column(children: [
+                for (var i = 0; i < feed.items.length; i++) ...[
+                  if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
+                  InkWell(
+                    onTap: () => _open(feed.items[i].link),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(feed.items[i].title,
+                                    maxLines: 3,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        fontSize: 15, fontWeight: FontWeight.w600, height: 1.3)),
+                                const SizedBox(height: 6),
+                                Text(
+                                  [feed.source, _day(feed.items[i].date)]
+                                      .where((s) => s.isNotEmpty)
+                                      .join(' · '),
+                                  style: const TextStyle(fontSize: 12, color: Color(0xFF8A8B91)),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          const Icon(Icons.north_east_rounded, size: 16, color: Color(0xFF8A8B91)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ]),
+            ),
             const Padding(
               padding: EdgeInsets.all(16),
               child: Text(
                 'As notícias abrem no site de origem.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12),
+                style: TextStyle(fontSize: 12, color: Color(0xFF8A8B91)),
               ),
             ),
           ],

@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const _purple = Color(0xFF9B6DFF);
 const _privacyUrl = 'https://guhalmeida9.github.io/kikio/privacidade.html';
 
 // Configuração pública do app web no Firebase (não é segredo).
@@ -203,7 +202,16 @@ class _AuthPageState extends State<AuthPage> {
 
   InputDecoration _dec(String label) => InputDecoration(
         labelText: label,
-        border: const OutlineInputBorder(),
+        filled: true,
+        fillColor: const Color(0xFF16171A),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: Color(0x14FFFFFF)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: Color(0x14FFFFFF)),
+        ),
       );
 
   @override
@@ -252,7 +260,11 @@ class _AuthPageState extends State<AuthPage> {
                 height: 50,
                 child: FilledButton(
                   onPressed: busy ? null : _submit,
-                  style: FilledButton.styleFrom(backgroundColor: _purple),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: Colors.black,
+                    shape: const StadiumBorder(),
+                  ),
                   child: busy
                       ? const SizedBox(
                           width: 22,
@@ -305,8 +317,8 @@ class _AuthPageState extends State<AuthPage> {
                             }),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Text(signup ? 'Logar >' : 'Criar conta >',
-                          style: const TextStyle(color: _purple, fontWeight: FontWeight.bold)),
+                      child: Text(signup ? 'Entrar' : 'Criar conta',
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
                     ),
                   ),
                 ],

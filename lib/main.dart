@@ -7,10 +7,9 @@ import 'news_page.dart';
 import 'welcome_page.dart';
 import 'auth.dart';
 import 'crest.dart';
+import 'ui.dart';
 
-const kBg = Color(0xFF09090F);
-const kCard = Color(0xFF171522);
-const kPurple = Color(0xFF9B6DFF);
+const kPurple = K.accent;
 
 // Times favoritos, salvos no próprio aparelho (sem conta, sem custo).
 class Favorites extends ChangeNotifier {
@@ -55,18 +54,7 @@ class KikioApp extends StatelessWidget {
             PointerDeviceKind.stylus,
           },
         ),
-        theme: ThemeData(
-          useMaterial3: true,
-          brightness: Brightness.dark,
-          scaffoldBackgroundColor: kBg,
-          colorScheme: const ColorScheme.dark(primary: kPurple, surface: kCard),
-          cardColor: kCard,
-          appBarTheme: const AppBarTheme(backgroundColor: kBg),
-          navigationBarTheme: NavigationBarThemeData(
-            backgroundColor: kCard,
-            indicatorColor: kPurple.withAlpha(80),
-          ),
-        ),
+        theme: K.theme(),
         home: const Root(),
       );
 }
@@ -132,29 +120,29 @@ class _ShellState extends State<Shell> {
       const NewsPage(),
       const FavoritesPage(),
     ];
+    const titles = ['Hoje', 'Jogos', 'Tabela', 'Notícias', 'Favoritos'];
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: 64,
+        titleSpacing: 20,
         actions: [
           if (AuthService.available) const AccountMenu(),
+          const SizedBox(width: 8),
         ],
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Kikio', style: TextStyle(fontWeight: FontWeight.bold, color: kPurple)),
-            Text('O futebol em todos os detalhes.', style: TextStyle(fontSize: 12)),
-          ],
-        ),
+        title: Text(titles[tab],
+            style: const TextStyle(
+                fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -0.5)),
       ),
       body: IndexedStack(index: tab, children: pages),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: (i) => setState(() => tab = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Início'),
-          NavigationDestination(icon: Icon(Icons.sports_soccer), label: 'Jogos'),
-          NavigationDestination(icon: Icon(Icons.leaderboard_outlined), label: 'Tabela'),
-          NavigationDestination(icon: Icon(Icons.newspaper), label: 'Notícias'),
-          NavigationDestination(icon: Icon(Icons.star_outline), label: 'Favoritos'),
+      bottomNavigationBar: FloatingNav(
+        index: tab,
+        onTap: (i) => setState(() => tab = i),
+        items: const [
+          (Icons.home_outlined, Icons.home_rounded, 'Início'),
+          (Icons.sports_soccer_outlined, Icons.sports_soccer, 'Jogos'),
+          (Icons.leaderboard_outlined, Icons.leaderboard_rounded, 'Tabela'),
+          (Icons.article_outlined, Icons.article_rounded, 'Notícias'),
+          (Icons.star_outline_rounded, Icons.star_rounded, 'Favoritos'),
         ],
       ),
     );
@@ -168,7 +156,9 @@ class Msg extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.all(24),
-        child: Text(text, textAlign: TextAlign.center),
+        child: Text(text,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: K.muted, fontSize: 14, height: 1.4)),
       );
 }
 
@@ -193,7 +183,13 @@ class LoadView<T> extends StatelessWidget {
               Center(
                 child: OutlinedButton.icon(
                   onPressed: onRefresh,
-                  icon: const Icon(Icons.refresh),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: K.text,
+                    side: const BorderSide(color: K.line),
+                    backgroundColor: K.surface,
+                    shape: const StadiumBorder(),
+                  ),
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
                   label: const Text('Tentar de novo'),
                 ),
               ),
@@ -244,15 +240,19 @@ class LiveBadge extends StatelessWidget {
   const LiveBadge(this.status, {super.key});
 
   @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.only(bottom: 2),
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-        decoration: BoxDecoration(
-          color: Colors.redAccent,
-          borderRadius: BorderRadius.circular(4),
-        ),
-        child: Text(status == 'PAUSED' ? 'INTERVALO' : 'AO VIVO',
-            style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.white)),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 3),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: const BoxDecoration(color: K.live, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 4),
+          Text(status == 'PAUSED' ? 'INTERVALO' : 'AO VIVO',
+              style: const TextStyle(
+                  fontSize: 9, letterSpacing: 0.8, fontWeight: FontWeight.w700, color: K.live)),
+        ]),
       );
 }
 
@@ -264,6 +264,17 @@ String _hm(DateTime t) =>
 String _dm(DateTime t) =>
     '${t.day.toString().padLeft(2, '0')}/${t.month.toString().padLeft(2, '0')}';
 
+
+const _weekdays = ['SEGUNDA', 'TERÇA', 'QUARTA', 'QUINTA', 'SEXTA', 'SÁBADO', 'DOMINGO'];
+
+String _weekday(DateTime d) {
+  final now = DateTime.now();
+  final diff = DateTime(d.year, d.month, d.day).difference(DateTime(now.year, now.month, now.day)).inDays;
+  if (diff == 0) return 'HOJE';
+  if (diff == -1) return 'ONTEM';
+  if (diff == 1) return 'AMANHÃ';
+  return _weekdays[d.weekday - 1];
+}
 void openTeam(BuildContext context, int id, String name) {
   if (id == 0) return;
   Navigator.push(context, MaterialPageRoute(builder: (_) => TeamPage(id: id, name: name)));
@@ -343,14 +354,11 @@ class _MatchesPageState extends State<MatchesPage> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-          child: SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(value: false, label: Text('Por data')),
-              ButtonSegment(value: true, label: Text('Por rodada')),
-            ],
-            selected: {byRound},
-            onSelectionChanged: (s) => setState(() => byRound = s.first),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: PillTabs(
+            labels: const ['Por data', 'Por rodada'],
+            selected: byRound ? 1 : 0,
+            onChanged: (i) => setState(() => byRound = i == 1),
           ),
         ),
         Expanded(child: byRound ? const RoundView(selectable: true) : _dayView()),
@@ -362,20 +370,25 @@ class _MatchesPageState extends State<MatchesPage> {
     return Column(
       children: [
         if (widget.selectable)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              IconButton(onPressed: () => _move(-1), icon: const Icon(Icons.chevron_left)),
-              Text(_dm(day), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              IconButton(onPressed: () => _move(1), icon: const Icon(Icons.chevron_right)),
-            ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+            child: Row(
+              children: [
+                RoundIconButton(Icons.chevron_left_rounded, onTap: () => _move(-1)),
+                Expanded(
+                  child: Column(children: [
+                    Text(_weekday(day),
+                        style: const TextStyle(fontSize: 11, color: K.muted, letterSpacing: 0.6)),
+                    Text(_dm(day),
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                  ]),
+                ),
+                RoundIconButton(Icons.chevron_right_rounded, onTap: () => _move(1)),
+              ],
+            ),
           )
         else
-          const Padding(
-            padding: EdgeInsets.all(12),
-            child: Text('Jogos de hoje - $competitionName',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          ),
+          const SectionLabel(competitionName, padding: EdgeInsets.fromLTRB(20, 4, 20, 8)),
         Expanded(
           child: LoadView<List<FootballMatch>>(
             key: ValueKey(_dm(day)),
@@ -391,7 +404,7 @@ class _MatchesPageState extends State<MatchesPage> {
                 animation: favorites,
                 builder: (c, _) => pullList(
                   sortFavFirst(list).map((m) => MatchTile(m)).toList(),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                 ),
               );
             },
@@ -413,48 +426,75 @@ class MatchTile extends StatelessWidget {
   final bool showDate;
   const MatchTile(this.m, {super.key, this.showDate = false});
 
+  Widget _team(String name, String? crest, int? goals, bool winner, bool dim) => Row(children: [
+        Crest(url: crest, size: 22),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(name,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: winner ? FontWeight.w700 : FontWeight.w500,
+                color: dim ? K.muted : K.text,
+              )),
+        ),
+        if (goals != null)
+          Text('$goals',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: m.isLive ? K.live : (dim ? K.muted : K.text),
+              )),
+      ]);
+
   @override
   Widget build(BuildContext context) {
-    final hasScore = m.homeGoals != null && m.awayGoals != null;
+    final hg = m.homeGoals, ag = m.awayGoals;
+    final done = m.status == 'FINISHED' && hg != null && ag != null;
+    final homeWin = done && hg > ag, awayWin = done && ag > hg;
     final fav = isFav(m.home) || isFav(m.away);
+    final status = m.isLive
+        ? LiveBadge(m.status)
+        : Text(
+            m.status == 'FINISHED' ? 'Fim' : _hm(m.time),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: K.muted),
+          );
     return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: fav ? const BorderSide(color: kPurple, width: 1.5) : BorderSide.none,
-      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => Navigator.push(
-            context, MaterialPageRoute(builder: (_) => MatchPage(m))),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Expanded(child: Text(m.home, textAlign: TextAlign.end)),
-              const SizedBox(width: 8),
-              Crest(url: m.homeCrest, size: 26),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (m.isLive) LiveBadge(m.status),
-                    if (showDate && !m.isLive)
-                      Text(_dm(m.time), style: const TextStyle(fontSize: 10)),
-                    Text(
-                      hasScore ? '${m.homeGoals} - ${m.awayGoals}' : _hm(m.time),
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: m.isLive ? Colors.redAccent : null,
-                      ),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MatchPage(m))),
+        child: IntrinsicHeight(
+          child: Row(children: [
+            // Faixa fina roxa marca jogo de time favorito.
+            Container(width: 3, color: fav ? kPurple : Colors.transparent),
+            SizedBox(
+              width: 64,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  status,
+                  if (showDate)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(_dm(m.time),
+                          style: const TextStyle(fontSize: 11, color: K.muted)),
                     ),
-                  ],
-                ),
+                ],
               ),
-              Crest(url: m.awayCrest, size: 26),
-              const SizedBox(width: 8),
-              Expanded(child: Text(m.away)),
-            ],
-          ),
+            ),
+            Container(width: 1, margin: const EdgeInsets.symmetric(vertical: 12), color: K.line),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
+                child: Column(children: [
+                  _team(m.home, m.homeCrest, hg, homeWin, awayWin),
+                  const SizedBox(height: 8),
+                  _team(m.away, m.awayCrest, ag, awayWin, homeWin),
+                ]),
+              ),
+            ),
+          ]),
         ),
       ),
     );
@@ -532,22 +572,25 @@ class _RoundBodyState extends State<_RoundBody> {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (widget.selectable)
-              IconButton(onPressed: () => _go(round - 1), icon: const Icon(Icons.chevron_left)),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Text(
-                widget.selectable ? 'Rodada $round' : 'Sem jogos hoje - Rodada $round',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        if (widget.selectable)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+            child: Row(children: [
+              RoundIconButton(Icons.chevron_left_rounded, onTap: () => _go(round - 1)),
+              Expanded(
+                child: Column(children: [
+                  const Text('RODADA',
+                      style: TextStyle(fontSize: 11, color: K.muted, letterSpacing: 0.6)),
+                  Text('$round de 38',
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                ]),
               ),
-            ),
-            if (widget.selectable)
-              IconButton(onPressed: () => _go(round + 1), icon: const Icon(Icons.chevron_right)),
-          ],
-        ),
+              RoundIconButton(Icons.chevron_right_rounded, onTap: () => _go(round + 1)),
+            ]),
+          )
+        else
+          SectionLabel('Sem jogos hoje · Rodada $round',
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8)),
         Expanded(
           child: LoadView<List<FootballMatch>>(
             key: ValueKey(round),
@@ -559,7 +602,7 @@ class _RoundBodyState extends State<_RoundBody> {
                     animation: favorites,
                     builder: (c, _) => pullList(
                       list.map((m) => MatchTile(m, showDate: true)).toList(),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                     ),
                   ),
           ),
@@ -592,10 +635,21 @@ class _MatchPageState extends State<MatchPage> {
 
   Widget _info(String label, String? value) {
     if (value == null || value.isEmpty) return const SizedBox.shrink();
-    return ListTile(
-      dense: true,
-      title: Text(label, style: const TextStyle(fontSize: 12)),
-      subtitle: Text(value, style: const TextStyle(fontSize: 15)),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 120,
+            child: Text(label, style: const TextStyle(fontSize: 13, color: K.muted)),
+          ),
+          Expanded(
+            child: Text(value,
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+          ),
+        ],
+      ),
     );
   }
 
@@ -634,32 +688,46 @@ class _MatchPageState extends State<MatchPage> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              if (loading) const LinearProgressIndicator(),
+              if (loading) const LinearProgressIndicator(minHeight: 2),
               Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(12, 20, 12, 20),
                   child: Row(
                     children: [
                       _teamName(context, m.home, m.homeId, m.homeCrest),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Text(
-                          hasScore ? '${m.homeGoals} - ${m.awayGoals}' : _hm(m.time),
-                          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
+                      Column(children: [
+                        if (m.isLive) LiveBadge(m.status),
+                        Text(
+                          hasScore ? '${m.homeGoals}  ${m.awayGoals}' : _hm(m.time),
+                          style: TextStyle(
+                            fontSize: 34,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -1,
+                            color: m.isLive ? K.live : K.text,
+                          ),
                         ),
-                      ),
+                        Text(statusPt(m.status),
+                            style: const TextStyle(fontSize: 12, color: K.muted)),
+                      ]),
                       _teamName(context, m.away, m.awayId, m.awayCrest),
                     ],
                   ),
                 ),
               ),
-              _info('Situação', statusPt(m.status)),
-              _info('Rodada', m.matchday?.toString()),
-              _info('Data e hora', '${_dm(m.time)}/${m.time.year} às ${_hm(m.time)}'),
-              _info('Estádio', m.venue),
-              _info('Placar do intervalo', half),
-              _info(m.referees.length > 1 ? 'Árbitros' : 'Árbitro',
-                  m.referees.isEmpty ? null : m.referees.join(', ')),
+              const SectionLabel('Detalhes', padding: EdgeInsets.fromLTRB(4, 20, 4, 4)),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  child: Column(children: [
+                    _info('Rodada', m.matchday?.toString()),
+                    _info('Data e hora', '${_dm(m.time)}/${m.time.year} às ${_hm(m.time)}'),
+                    _info('Estádio', m.venue),
+                    _info('Intervalo', half),
+                    _info(m.referees.length > 1 ? 'Árbitros' : 'Árbitro',
+                        m.referees.isEmpty ? null : m.referees.join(', ')),
+                  ]),
+                ),
+              ),
               if (s.hasError)
                 const Padding(
                   padding: EdgeInsets.all(16),
@@ -701,14 +769,11 @@ class _StandingsPageState extends State<StandingsPage> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.all(12),
-          child: SegmentedButton<int>(
-            segments: const [
-              ButtonSegment(value: 0, label: Text('Classificação')),
-              ButtonSegment(value: 1, label: Text('Artilheiros')),
-            ],
-            selected: {view},
-            onSelectionChanged: (s) => setState(() => view = s.first),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: PillTabs(
+            labels: const ['Classificação', 'Artilheiros'],
+            selected: view,
+            onChanged: (i) => setState(() => view = i),
           ),
         ),
         Expanded(child: view == 0 ? _table() : _scorers()),
@@ -787,7 +852,7 @@ class _StandingsPageState extends State<StandingsPage> {
                     final fav = isFav(r.team);
                     final zone = _zone(r.position, rows.length);
                     return Container(
-                      color: fav ? kPurple.withAlpha(40) : null,
+                      color: fav ? const Color(0x0DFFFFFF) : null,
                       child: InkWell(
                         onTap: () => openTeam(context, r.teamId, r.team),
                         child: IntrinsicHeight(
@@ -891,7 +956,7 @@ class _StandingsPageState extends State<StandingsPage> {
             ),
           ),
           Text('${s.goals}',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: kPurple)),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
         ]),
       ),
     );
@@ -920,10 +985,7 @@ class _TeamPageState extends State<TeamPage> {
     next = FootballApi.teamMatches(widget.id);
   }
 
-  Widget _title(String text) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-        child: Text(text, style: const TextStyle(fontWeight: FontWeight.bold, color: kPurple)),
-      );
+  Widget _title(String text) => SectionLabel(text, padding: const EdgeInsets.fromLTRB(20, 20, 20, 6));
 
   List<Widget> _squad(List<Player> squad) {
     final groups = <String, List<Player>>{
@@ -1013,8 +1075,8 @@ class _TeamPageState extends State<TeamPage> {
                   );
                 }
                 return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Column(children: list.map((m) => MatchTile(m)).toList()),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  child: Column(children: list.map((m) => MatchTile(m, showDate: true)).toList()),
                 );
               },
             ),
@@ -1047,15 +1109,24 @@ class FavoritesPage extends StatelessWidget {
             return const Center(child: Msg('Toque na estrela de um time na aba Tabela para favoritar.'));
           }
           return ListView(
-            children: list
-                .map((t) => ListTile(
-                      title: Text(t),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            children: [
+              Card(
+                child: Column(children: [
+                  for (var i = 0; i < list.length; i++) ...[
+                    if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
+                    ListTile(
+                      title: Text(list[i], style: const TextStyle(fontWeight: FontWeight.w600)),
                       trailing: IconButton(
-                        icon: const Icon(Icons.star, color: kPurple),
-                        onPressed: () => favorites.toggle(t),
+                        tooltip: 'Remover dos favoritos',
+                        icon: const Icon(Icons.star_rounded, color: kPurple),
+                        onPressed: () => favorites.toggle(list[i]),
                       ),
-                    ))
-                .toList(),
+                    ),
+                  ],
+                ]),
+              ),
+            ],
           );
         },
       );

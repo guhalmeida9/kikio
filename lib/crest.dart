@@ -34,13 +34,13 @@ class PlayerAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CircleAvatar(
         radius: size / 2,
-        backgroundColor: const Color(0xFF2A2440),
+        backgroundColor: const Color(0xFF1E1F23),
         child: Text(
           initialsOf(name),
           style: TextStyle(
             fontSize: size * 0.38,
             fontWeight: FontWeight.bold,
-            color: const Color(0xFF9B6DFF),
+            color: const Color(0xFFB5B6BB),
           ),
         ),
       );
