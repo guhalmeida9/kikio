@@ -14,6 +14,9 @@ dependencies:
   url_launcher: ^6.2.0
   firebase_core: any
   firebase_auth: any
+  cloud_firestore: any
+  image_picker: ^1.1.2
+  image: ^4.2.0
   video_player: ^2.8.0
   google_fonts: ^6.2.1
 

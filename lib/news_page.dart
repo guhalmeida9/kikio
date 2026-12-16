@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'services/football_api.dart';
 import 'ui.dart';
+import 'articles.dart';
 
 // Notícias com foto: a primeira em destaque, as outras em lista com miniatura.
 // Ao tocar, abre a matéria no site de origem.
@@ -14,6 +15,7 @@ class NewsPage extends StatefulWidget {
 
 class _NewsPageState extends State<NewsPage> {
   late Future<List<NewsItem>> future;
+  final Stream<List<Article>> _own = Articles.published();
 
   @override
   void initState() {
@@ -103,42 +105,102 @@ class _NewsPageState extends State<NewsPage> {
         ),
       );
 
+  // Matéria do Kikio: abre dentro do app.
+  void _read(Article a) =>
+      Navigator.push(context, MaterialPageRoute(builder: (_) => ArticlePage(a)));
+
+  Widget _ownHero(Article a) => InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => _read(a),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          MemoryPhoto(bytes: a.thumb, radius: 18),
+          const SizedBox(height: 14),
+          Text(a.title,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                  fontSize: 22, fontWeight: FontWeight.w700, height: 1.25, letterSpacing: -0.3)),
+          const SizedBox(height: 8),
+          Text(agoPt(a.createdAt), style: const TextStyle(fontSize: 13, color: K.muted)),
+        ]),
+      );
+
+  Widget _ownRow(Article a) => InkWell(
+        onTap: () => _read(a),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 120, child: MemoryPhoto(bytes: a.thumb, aspect: 4 / 3)),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(a.title,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.3)),
+                const SizedBox(height: 6),
+                Text(agoPt(a.createdAt), style: const TextStyle(fontSize: 12, color: K.muted)),
+              ]),
+            ),
+          ]),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<NewsItem>>(
-      future: future,
-      builder: (c, s) {
-        if (!FootballApi.configured) {
-          return _msg('Dados ainda não conectados. Falta configurar KIKIO_API_BASE_URL.');
-        }
-        if (!s.hasData) {
-          if (s.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          return _msg('Não foi possível carregar as notícias agora. Puxe para tentar de novo.');
-        }
-        final items = s.data!;
-        if (items.isEmpty) return _msg('Nenhuma notícia disponível agora.');
-        return RefreshIndicator(
-          onRefresh: _refresh,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-            children: [
-              _hero(items.first),
-              const SizedBox(height: 8),
-              for (final n in items.skip(1)) ...[
-                const Divider(height: 1),
-                _row(n),
-              ],
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('As notícias abrem no site de origem.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: K.muted)),
+    // Primeiro as matérias da equipe Kikio; abaixo, manchetes de outros sites
+    // (com a fonte e link para a matéria original).
+    return StreamBuilder<List<Article>>(
+      stream: _own,
+      builder: (c, own) {
+        final mine = own.data ?? const <Article>[];
+        return FutureBuilder<List<NewsItem>>(
+          future: future,
+          builder: (c, s) {
+            final ext = s.data ?? const <NewsItem>[];
+            final loading = s.connectionState != ConnectionState.done && !s.hasData;
+            if (mine.isEmpty && ext.isEmpty) {
+              if (loading) return const Center(child: CircularProgressIndicator());
+              return _msg(s.hasError
+                  ? 'Não foi possível carregar as notícias agora. Puxe para tentar de novo.'
+                  : 'Nenhuma notícia disponível agora.');
+            }
+            return RefreshIndicator(
+              onRefresh: _refresh,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                children: [
+                  if (mine.isNotEmpty) ...[
+                    _ownHero(mine.first),
+                    const SizedBox(height: 8),
+                    for (final a in mine.skip(1)) ...[
+                      const Divider(height: 1),
+                      _ownRow(a),
+                    ],
+                  ],
+                  if (ext.isNotEmpty) ...[
+                    if (mine.isNotEmpty)
+                      const SectionLabel('Mais do futebol', padding: EdgeInsets.fromLTRB(0, 24, 0, 4))
+                    else ...[
+                      _hero(ext.first),
+                      const SizedBox(height: 8),
+                    ],
+                    for (final n in (mine.isEmpty ? ext.skip(1) : ext)) ...[
+                      const Divider(height: 1),
+                      _row(n),
+                    ],
+                    const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text('As manchetes de outros sites abrem na matéria original.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12, color: K.muted)),
+                    ),
+                  ],
+                ],
               ),
-            ],
-          ),
+            );
+          },
         );
       },
     );

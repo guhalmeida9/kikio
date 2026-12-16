@@ -3,6 +3,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'links.dart';
+import 'articles.dart';
 
 
 // Configuração pública do app web no Firebase (não é segredo).
@@ -390,11 +391,16 @@ class AccountMenu extends StatelessWidget {
       tooltip: 'Conta',
       onSelected: (v) {
         if (v == 'privacy') AuthService.openPrivacy();
+        if (v == 'newsroom') {
+          Navigator.push(context, MaterialPageRoute(builder: (_) => const NewsroomPage()));
+        }
         if (v == 'logout') AuthService.signOut();
         if (v == 'delete') _confirmDelete(context);
       },
       itemBuilder: (c) => [
         PopupMenuItem<String>(enabled: false, child: Text(AuthService.email ?? 'Conta')),
+        if (Articles.isEditor.value)
+          const PopupMenuItem<String>(value: 'newsroom', child: Text('Redação (escrever notícias)')),
         const PopupMenuItem<String>(value: 'privacy', child: Text('Política de privacidade')),
         const PopupMenuItem<String>(value: 'logout', child: Text('Sair')),
         const PopupMenuItem<String>(value: 'delete', child: Text('Excluir minha conta')),

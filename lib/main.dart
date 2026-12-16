@@ -9,6 +9,7 @@ import 'auth.dart';
 import 'crest.dart';
 import 'ui.dart';
 import 'terms_page.dart';
+import 'articles.dart';
 
 const kPurple = K.accent;
 
@@ -116,6 +117,13 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> {
   int tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Descobre se quem entrou é da equipe (mostra a Redação no menu da conta).
+    Articles.checkEditor();
+  }
 
   @override
   Widget build(BuildContext context) {
