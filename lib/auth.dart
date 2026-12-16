@@ -1,6 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'links.dart';
 import 'articles.dart';
@@ -16,14 +16,33 @@ const _options = FirebaseOptions(
   appId: '1:202406246671:web:189ca71c29737484c4267a',
 );
 
+// App Android no mesmo projeto. O App ID vem do build (variável
+// FIREBASE_ANDROID_APP_ID no GitHub); sem ele o APK funciona sem login.
+const _androidAppId = String.fromEnvironment('FIREBASE_ANDROID_APP_ID');
+
+FirebaseOptions? _platformOptions() {
+  if (kIsWeb) return _options;
+  if (defaultTargetPlatform == TargetPlatform.android && _androidAppId.isNotEmpty) {
+    return FirebaseOptions(
+      apiKey: _options.apiKey,
+      appId: _androidAppId,
+      messagingSenderId: _options.messagingSenderId,
+      projectId: _options.projectId,
+      storageBucket: _options.storageBucket,
+    );
+  }
+  return null;
+}
+
 class AuthService {
-  // Por enquanto o login só existe no site. No APK de Android ainda não.
+  // Login no site e no Android (quando o APK foi gerado com o App ID).
   static bool available = false;
 
   static Future<void> init() async {
-    if (!kIsWeb) return;
+    final opts = _platformOptions();
+    if (opts == null) return;
     try {
-      await Firebase.initializeApp(options: _options);
+      await Firebase.initializeApp(options: opts);
       available = true;
     } catch (_) {
       available = false;
@@ -44,7 +63,11 @@ class AuthService {
   }
 
   static Future<void> google() async {
-    await FirebaseAuth.instance.signInWithPopup(GoogleAuthProvider());
+    if (kIsWeb) {
+      await FirebaseAuth.instance.signInWithPopup(GoogleAuthProvider());
+    } else {
+      await FirebaseAuth.instance.signInWithProvider(GoogleAuthProvider());
+    }
   }
 
   static Future<void> resetPassword(String email) async {
@@ -77,7 +100,11 @@ class AuthService {
         EmailAuthProvider.credential(email: user.email ?? '', password: password ?? ''),
       );
     } else {
-      await user.reauthenticateWithPopup(GoogleAuthProvider());
+      if (kIsWeb) {
+        await user.reauthenticateWithPopup(GoogleAuthProvider());
+      } else {
+        await user.reauthenticateWithProvider(GoogleAuthProvider());
+      }
     }
     await user.delete();
   }

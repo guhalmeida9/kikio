@@ -17,8 +17,12 @@ jobs:
         run: |
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' android/app/src/main/AndroidManifest.xml
           grep -n INTERNET android/app/src/main/AndroidManifest.xml
+      - name: Android minimo 6.0 (exigido pelo Firestore)
+        run: |
+          sed -i -E 's/minSdk(Version)? *=? *flutter.minSdkVersion/minSdk = 23/' android/app/build.gradle*
+          grep -n minSdk android/app/build.gradle*
       - run: flutter pub get
-      - run: flutter build apk --release --dart-define=KIKIO_API_BASE_URL=${{ vars.KIKIO_API_BASE_URL }}
+      - run: flutter build apk --release --dart-define=KIKIO_API_BASE_URL=${{ vars.KIKIO_API_BASE_URL }} --dart-define=FIREBASE_ANDROID_APP_ID=${{ vars.FIREBASE_ANDROID_APP_ID }} --dart-define=KIKIO_SITE_URL=https://guhalmeida9.github.io/kikio/
       - name: Assinar APK com a chave fixa
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
