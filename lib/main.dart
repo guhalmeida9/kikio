@@ -139,7 +139,13 @@ class _ShellState extends State<Shell> {
             style: const TextStyle(
                 fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -0.5)),
       ),
-      body: IndexedStack(index: tab, children: pages),
+      // Em telas largas (computador), mantém o conteúdo numa coluna central.
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: IndexedStack(index: tab, children: pages),
+        ),
+      ),
       bottomNavigationBar: FloatingNav(
         index: tab,
         onTap: (i) => setState(() => tab = i),
