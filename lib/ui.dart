@@ -47,10 +47,7 @@ class K {
         selectedColor: Colors.white,
         side: const BorderSide(color: line),
         shape: const StadiumBorder(),
-        labelStyle: WidgetStateTextStyle.resolveWith((s) => TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: s.contains(WidgetState.selected) ? Colors.black : text)),
+        labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         showCheckmark: false,
       ),
       progressIndicatorTheme: const ProgressIndicatorThemeData(color: text),

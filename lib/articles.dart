@@ -505,7 +505,7 @@ class _EditorPageState extends State<EditorPage> {
               Wrap(spacing: 8, runSpacing: 8, children: [
                 for (final c in kCategories)
                   ChoiceChip(
-                    label: Text(c),
+                    label: Text(c, style: TextStyle(color: category == c ? Colors.black : K.text)),
                     selected: category == c,
                     onSelected: (_) => setState(() => category = c),
                   ),

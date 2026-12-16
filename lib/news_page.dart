@@ -158,7 +158,7 @@ class _NewsPageState extends State<NewsPage> {
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: ChoiceChip(
-                  label: Text(c),
+                  label: Text(c, style: TextStyle(color: cat == c ? Colors.black : K.text)),
                   selected: cat == c,
                   showCheckmark: false,
                   onSelected: (_) => setState(() => cat = c),
