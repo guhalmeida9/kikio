@@ -42,6 +42,17 @@ class K {
       ),
       dividerColor: line,
       dividerTheme: const DividerThemeData(color: line, thickness: 1, space: 1),
+      chipTheme: ChipThemeData(
+        backgroundColor: surface,
+        selectedColor: Colors.white,
+        side: const BorderSide(color: line),
+        shape: const StadiumBorder(),
+        labelStyle: WidgetStateTextStyle.resolveWith((s) => TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: s.contains(WidgetState.selected) ? Colors.black : text)),
+        showCheckmark: false,
+      ),
       progressIndicatorTheme: const ProgressIndicatorThemeData(color: text),
       listTileTheme: const ListTileThemeData(iconColor: muted),
       splashFactory: InkSparkle.splashFactory,
